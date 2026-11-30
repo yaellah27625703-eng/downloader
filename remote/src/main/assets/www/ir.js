@@ -352,7 +352,77 @@ var IR = (function () {
     return p ? { freq: 38000, pattern: p } : null;
   }
 
+  /* ---------- button names -> canonical keys (power, vol_up, ...) ---------- */
+  var CANON = [
+    ['power_off', /^(power ?off|pwr ?off|off|discrete ?off|standby ?off|turn ?off|ac ?off)$/],
+    ['power_on', /^(power ?on|pwr ?on|on|discrete ?on|turn ?on|ac ?on)$/],
+    ['power', /(^|[^a-z])(power|pwr|on ?off|on\/off|onoff|standby|stand by|stby)([^a-z]|$)/],
+    ['vol_up', /^(vol(ume)? ?(up|\+|plus|u)|v ?\+|v ?up|volume ?\+|vol ?\+)$/],
+    ['vol_dn', /^(vol(ume)? ?(dn|down|dwn|-|minus|d)|v ?-|v ?(down|dn)|volume ?-|vol ?-)$/],
+    ['ch_up', /^(ch(annel)? ?(up|\+|next|plus|u)|ch ?\+|p ?\+|p ?max|p ?up|prog(ram)? ?(\+|up)|page ?up|pg ?up|chan ?up)$/],
+    ['ch_dn', /^(ch(annel)? ?(dn|down|dwn|-|prev|minus|d)|ch ?-|p ?-|p ?min|p ?(down|dn)|prog(ram)? ?(-|down|dn)|page ?down|pg ?dn|chan ?down)$/],
+    ['mute', /^(mute|muting|mute ?on ?\/? ?off|silence|audio ?mute|av ?mute|tv ?mute)$/],
+    ['input', /^(input|source|sources|src|av|tv ?\/ ?av|av ?\/ ?tv|inputs|input ?select|ext|tv ?\/ ?video|video|hdmi|input ?source|signal|tv ?input)$/],
+    ['ok', /^(ok|enter|select|confirm|center|ok ?\/? ?enter|enter ?\/? ?ok|sel)$/],
+    ['up', /^(up|arrow ?up|cursor ?up|nav ?up|up ?arrow|dir ?up)$/],
+    ['down', /^(down|dn|arrow ?down|cursor ?down|nav ?down|down ?arrow|dir ?down)$/],
+    ['left', /^(left|arrow ?left|cursor ?left|nav ?left|left ?arrow|dir ?left)$/],
+    ['right', /^(right|arrow ?right|cursor ?right|nav ?right|right ?arrow|dir ?right)$/],
+    ['back', /^(back|return|ret|go ?back|previous ?menu)$/],
+    ['exit', /^(exit|quit|esc)$/],
+    ['home', /^(home|smart ?hub|smart|smart ?tv|dashboard|my ?apps|apps)$/],
+    ['menu', /^(menu|settings|setup|setting|options|option|tools|quick ?menu|q ?menu)$/],
+    ['info', /^(info|information|display|disp|osd|i|status)$/],
+    ['guide', /^(guide|epg|program ?guide|tv ?guide)$/],
+    ['playpause', /^(play ?\/? ?pause|pause ?\/? ?play|play ?pause|play ?pa)$/],
+    ['play', /^play$/], ['pause', /^pause$/], ['stop', /^stop$/],
+    ['ff', /^(ff|fast ?forward|fast ?fwd|fast ?fo|fwd|forward|>>|f ?fwd|ffwd|scan ?\+)$/],
+    ['rew', /^(rew|rewind|fr|fast ?rewind|fast ?ba|backward|reverse|rev|<<|rwd|f ?rew|scan ?-)$/],
+    ['next', /^(next|skip ?\+|skip ?next|next ?track|skip ?fwd)$/],
+    ['prev', /^(prev|previous|skip ?-|skip ?prev|prev ?track|skip ?back)$/],
+    ['rec', /^(rec|record)$/],
+    ['red', /^(colou?r ?)?red$/], ['green', /^(colou?r ?)?green$/], ['yellow', /^(colou?r ?)?yellow$/], ['blue', /^(colou?r ?)?blue$/],
+    ['last', /^(last|recall|prev ?ch|pre ?ch|flashback|q ?view)$/]
+  ];
+  for (var dg = 0; dg <= 9; dg++) CANON.push(['d' + dg, new RegExp('^(' + dg + '|num ?' + dg + '|key ?' + dg + '|digit ?' + dg + '|btn ?' + dg + '|n' + dg + ')$')]);
+  function norm(n) { return String(n).toLowerCase().replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function canon(name) {
+    var n = norm(name);
+    for (var i = 0; i < CANON.length; i++) if (CANON[i][1].test(n)) return CANON[i][0];
+    return null;
+  }
+
+  /* key that is equal for the same code whether stored parsed or as a raw capture */
+  function key(code) {
+    if (/^RC[56]/.test(code)) return code;
+    var s = signal(code); if (!s) return code;
+    var p = s.pattern, i = p[0] > 2000 ? 2 : 0, marks = [], spaces = [];
+    for (var j = i; j + 1 < p.length; j += 2) { if (p[j + 1] > 6000) break; marks.push(p[j]); spaces.push(p[j + 1]); }
+    if (spaces.length < 8) return code;
+    var mm = Math.min.apply(null, marks), ms = Math.min.apply(null, spaces), out = i ? Math.round(p[0] / 1000) + '/' + Math.round(p[1] / 1000) + ':' : '';
+    for (var k = 0; k < spaces.length; k++) out += (marks[k] > 1.6 * mm ? 2 : 0) + (spaces[k] > 1.6 * ms ? 1 : 0);
+    return out;
+  }
+  /* default "on" state used to test an AC table: cooling, 24 °C, automatic fan */
+  function tabDefault(T) {
+    var fan = T.fans.filter(function (f) { return /auto/i.test(f); })[0] || T.fans[0];
+    var mode = T.modes.indexOf('cool') >= 0 ? 'cool' : T.modes[0];
+    return { power: true, mode: mode, fan: fan, temp: Math.min(T.max, Math.max(T.min, 24)), swing: T.swings[0] };
+  }
+  /* several signals of one carrier in one transmission, a gap between them; ends[i] = µs when code i finishes */
+  function burst(sigs, gap) {
+    var p = [], ends = [], t = 0;
+    sigs.forEach(function (sg, i) {
+      if (i > 0) { p.push(gap); t += gap; }
+      for (var k = 0; k < sg.pattern.length; k++) { p.push(sg.pattern[k]); t += sg.pattern[k]; }
+      ends.push(t);
+    });
+    return { freq: sigs.length ? sigs[0].freq : 38000, pattern: p, ends: ends, total: t };
+  }
+  function duration(sg) { var t = 0; for (var i = 0; i < sg.pattern.length; i++) t += sg.pattern[i]; return t; }
+
   return {
+    norm: norm, canon: canon, key: key, tabDefault: tabDefault, burst: burst, duration: duration,
     tabCode: tabCode, tabSignal: tabSignal,
     encode: encode, toPattern: toPattern, signal: signal, supported: supported,
     parseFlipper: parseFlipper, parsePronto: parsePronto,

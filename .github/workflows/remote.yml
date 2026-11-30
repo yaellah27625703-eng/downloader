@@ -34,6 +34,8 @@ jobs:
           git -C smartir fetch -q --depth 1 origin 3dca407e3c475b57c02c08b97ae521a4ef0bbf43
           git -C smartir checkout -q FETCH_HEAD
           python3 remote/tools/build_smartir.py smartir remote/src/main/assets/www/db 2>&1 | tee -a build.log
+          # code lists for automatic detection (most widespread codes first)
+          node remote/tools/build_scan.js remote/src/main/assets/www/db 2>&1 | tee -a build.log
           du -sh remote/src/main/assets/www/db | tee -a build.log
 
       - uses: actions/setup-java@v4

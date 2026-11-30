@@ -1,16 +1,23 @@
 package com.vadila.remote;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.hardware.ConsumerIrManager;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.net.wifi.WifiManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.KeyEvent;
@@ -30,18 +37,38 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Vadila Remote: the interface is a local web page (assets/www) and this activity gives it
- * the phone's infrared emitter (ConsumerIrManager), vibration, the volume keys and file access.
- * Nothing goes to the internet.
+ * the phone's infrared emitter (ConsumerIrManager), vibration, the volume keys, file access,
+ * the microphone (to hear an air conditioner's beep during automatic detection) and the home
+ * network (to find smart TVs). Nothing is sent to the internet.
  */
 public class MainActivity extends Activity {
     private static final int REQ_PICK = 11;
     private static final int REQ_SAVE = 12;
+    private static final int REQ_MIC = 13;
+    private static final int RATE = 44100;
+    private static final int FRAME = 1024;
     private static final String BG_DARK = "#0C0E12";
     private static final String BG_LIGHT = "#F2F3F7";
 
@@ -49,6 +76,9 @@ public class MainActivity extends Activity {
     private ConsumerIrManager ir;
     private Vibrator vibrator;
     private final ExecutorService irThread = Executors.newSingleThreadExecutor();
+    private final ExecutorService netThread = Executors.newSingleThreadExecutor();
+    private volatile boolean listening = false;
+    private Thread micThread;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean volumeKeys = false;
     private ValueCallback<Uri[]> fileCallback;
@@ -186,17 +216,20 @@ public class MainActivity extends Activity {
                 public void run() {
                     boolean ok = false;
                     String error = "";
+                    long t0 = SystemClock.elapsedRealtime(), t1 = t0;
                     try {
                         if (!hasEmitter()) throw new IllegalStateException("لا يوجد منفذ أشعة تحت الحمراء");
                         String[] parts = csv.split(",");
                         int[] pattern = new int[parts.length];
                         for (int i = 0; i < parts.length; i++) pattern[i] = Math.max(1, Integer.parseInt(parts[i].trim()));
+                        t0 = SystemClock.elapsedRealtime();
                         ir.transmit(frequency, pattern);
+                        t1 = SystemClock.elapsedRealtime();
                         ok = true;
                     } catch (Exception e) {
                         error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                     }
-                    js("window.irDone&&irDone(" + id + "," + ok + "," + JSONObject.quote(ok ? "" : "تعذّر الإرسال: " + error) + ")");
+                    js("window.irDone&&irDone(" + id + "," + ok + "," + JSONObject.quote(ok ? "" : "تعذّر الإرسال: " + error) + "," + t0 + "," + t1 + ")");
                 }
             });
         }
@@ -282,6 +315,45 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** milliseconds since boot: the clock used for transmit and beep times */
+        @JavascriptInterface
+        public long now() {
+            return SystemClock.elapsedRealtime();
+        }
+
+        /** starts/stops listening for an air conditioner's beep (asks for the microphone the first time) */
+        @JavascriptInterface
+        public void listen(final boolean on) {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (!on) {
+                        stopMic();
+                        return;
+                    }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startMic();
+                    else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                }
+            });
+        }
+
+        /** looks for smart TVs and media devices on the home Wi-Fi (SSDP/UPnP), answers with onDiscover(id, json) */
+        @JavascriptInterface
+        public void discover(final int id) {
+            netThread.execute(new Runnable() {
+                @Override
+                public void run() {
+                    String json;
+                    try {
+                        json = discoverNow();
+                    } catch (Exception e) {
+                        json = "[]";
+                    }
+                    js("window.onDiscover&&onDiscover(" + id + "," + JSONObject.quote(json) + ")");
+                }
+            });
+        }
+
         @JavascriptInterface
         public void openUrl(final String url) {
             main.post(new Runnable() {
@@ -291,6 +363,180 @@ public class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+    private void startMic() {
+        if (listening) {
+            js("window.onMic&&onMic(true,'')");
+            return;
+        }
+        listening = true;
+        micThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                AudioRecord rec = null;
+                try {
+                    int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                    // VOICE_RECOGNITION avoids the noise suppression that could hide a beep; plain MIC is the fallback
+                    rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT, Math.max(min, FRAME * 8));
+                    if (rec.getState() != AudioRecord.STATE_INITIALIZED) {
+                        rec.release();
+                        rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+                                AudioFormat.ENCODING_PCM_16BIT, Math.max(min, FRAME * 8));
+                    }
+                    if (rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("mic");
+                    rec.startRecording();
+                    js("window.onMic&&onMic(true,'')");
+                    BeepDetector det = new BeepDetector(RATE, FRAME);
+                    short[] frame = new short[FRAME];
+                    int filled = 0, count = 0;
+                    while (listening) {
+                        int r = rec.read(frame, filled, FRAME - filled);
+                        if (r <= 0) continue;
+                        filled += r;
+                        if (filled < FRAME) continue;
+                        filled = 0;
+                        long t = SystemClock.elapsedRealtime() - FRAME * 1000L / RATE;
+                        long beep = det.process(frame, t);
+                        if (beep >= 0) js("window.onBeep&&onBeep(" + beep + ")");
+                        if (++count % 5 == 0) js("window.onMicLevel&&onMicLevel(" + Math.round(det.level) + ")");
+                    }
+                } catch (Exception e) {
+                    listening = false;
+                    js("window.onMic&&onMic(false,'error')");
+                } finally {
+                    if (rec != null) {
+                        try {
+                            rec.stop();
+                        } catch (Exception ignored) {
+                        }
+                        rec.release();
+                    }
+                }
+            }
+        }, "beep-listener");
+        micThread.start();
+    }
+
+    private void stopMic() {
+        listening = false;
+        micThread = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request == REQ_MIC) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startMic();
+            else js("window.onMic&&onMic(false,'denied')");
+            return;
+        }
+        super.onRequestPermissionsResult(request, permissions, results);
+    }
+
+    /** SSDP search on the local network, then reads each device's UPnP description (name, maker, model) */
+    private String discoverNow() throws Exception {
+        WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+        WifiManager.MulticastLock lock = null;
+        final Map<String, String[]> found = new LinkedHashMap<>();
+        DatagramSocket sock = null;
+        try {
+            if (wm != null) {
+                lock = wm.createMulticastLock("vadila-ssdp");
+                lock.setReferenceCounted(false);
+                lock.acquire();
+            }
+            sock = new DatagramSocket(null);
+            sock.setReuseAddress(true);
+            sock.bind(new InetSocketAddress(0));
+            sock.setSoTimeout(300);
+            InetAddress group = InetAddress.getByName(Ssdp.GROUP);
+            byte[] buf = new byte[4096];
+            long end = SystemClock.elapsedRealtime() + 3500;
+            int rounds = 0;
+            long nextSend = 0;
+            while (SystemClock.elapsedRealtime() < end) {
+                if (rounds < 3 && SystemClock.elapsedRealtime() >= nextSend) {
+                    for (String st : Ssdp.TARGETS) {
+                        byte[] d = Ssdp.search(st).getBytes(StandardCharsets.UTF_8);
+                        sock.send(new DatagramPacket(d, d.length, group, Ssdp.PORT));
+                    }
+                    rounds++;
+                    nextSend = SystemClock.elapsedRealtime() + 600;
+                }
+                try {
+                    DatagramPacket pk = new DatagramPacket(buf, buf.length);
+                    sock.receive(pk);
+                    String resp = new String(pk.getData(), 0, pk.getLength(), StandardCharsets.UTF_8);
+                    String loc = Ssdp.header(resp, "LOCATION");
+                    String ip = pk.getAddress().getHostAddress();
+                    String key = loc != null ? loc : ip;
+                    if (!found.containsKey(key) && found.size() < 40)
+                        found.put(key, new String[]{ip, String.valueOf(Ssdp.header(resp, "SERVER")), loc});
+                } catch (SocketTimeoutException ignored) {
+                }
+            }
+        } finally {
+            if (sock != null) sock.close();
+            if (lock != null) lock.release();
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        List<Callable<JSONObject>> jobs = new ArrayList<>();
+        for (final String[] meta : found.values()) {
+            jobs.add(new Callable<JSONObject>() {
+                @Override
+                public JSONObject call() {
+                    return describe(meta);
+                }
+            });
+        }
+        JSONArray out = new JSONArray();
+        Set<String> seen = new HashSet<>();
+        try {
+            for (Future<JSONObject> f : pool.invokeAll(jobs, 5, TimeUnit.SECONDS)) {
+                try {
+                    JSONObject o = f.get();
+                    if (o == null) continue;
+                    String k = o.optString("ip") + "|" + o.optString("manufacturer") + "|" + o.optString("model");
+                    if (seen.add(k)) out.put(o);
+                } catch (Exception ignored) {
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        return out.toString();
+    }
+
+    private static JSONObject describe(String[] meta) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ip", meta[0]);
+            o.put("server", meta[1]);
+            String loc = meta[2];
+            if (loc == null) return o;
+            URL u = new URL(loc);
+            if (!"http".equals(u.getProtocol()) || !Ssdp.isLocal(u.getHost())) return o;
+            HttpURLConnection c = (HttpURLConnection) u.openConnection();
+            c.setConnectTimeout(1500);
+            c.setReadTimeout(1500);
+            InputStream in = c.getInputStream();
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0 && bytes.size() < 65536) bytes.write(b, 0, n);
+            in.close();
+            c.disconnect();
+            String xml = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+            o.put("name", Ssdp.tag(xml, "friendlyName"));
+            o.put("manufacturer", Ssdp.tag(xml, "manufacturer"));
+            o.put("model", Ssdp.tag(xml, "modelName"));
+            o.put("number", Ssdp.tag(xml, "modelNumber"));
+            o.put("type", Ssdp.tag(xml, "deviceType"));
+            o.put("desc", Ssdp.tag(xml, "modelDescription"));
+        } catch (Exception ignored) {
+        }
+        return o;
     }
 
     @Override
@@ -362,6 +608,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         volumeKeys = false;
+        stopMic();
         if (web != null) web.onPause();
     }
 
@@ -377,6 +624,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         irThread.shutdownNow();
+        netThread.shutdownNow();
+        stopMic();
         if (web != null) {
             web.destroy();
             web = null;

@@ -103,7 +103,10 @@
     spark: '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/>',
     hash: '<path d="M5 9h14M5 15h14M10 4l-2 16M16 4l-2 16"/>',
     restore: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
-    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    wifi: '<path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5 12a10 10 0 0 1 14 0"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><path d="M12 19h.01"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'
   };
   var PAL = {
     red: ['#FF7B7F', '#E8383E'], green: ['#3FDDA4', '#0B9A6A'], purple: ['#B39BFF', '#7046E8'], indigo: ['#8E97FF', '#4B47DD'],
@@ -211,44 +214,7 @@
   }
 
   /* ---------------- button names ---------------- */
-  var CANON = [
-    ['power_off', /^(power ?off|pwr ?off|off|discrete ?off|standby ?off|turn ?off|ac ?off)$/],
-    ['power_on', /^(power ?on|pwr ?on|on|discrete ?on|turn ?on|ac ?on)$/],
-    ['power', /(^|[^a-z])(power|pwr|on ?off|on\/off|onoff|standby|stand by|stby)([^a-z]|$)/],
-    ['vol_up', /^(vol(ume)? ?(up|\+|plus|u)|v ?\+|v ?up|volume ?\+|vol ?\+)$/],
-    ['vol_dn', /^(vol(ume)? ?(dn|down|dwn|-|minus|d)|v ?-|v ?(down|dn)|volume ?-|vol ?-)$/],
-    ['ch_up', /^(ch(annel)? ?(up|\+|next|plus|u)|ch ?\+|p ?\+|p ?max|p ?up|prog(ram)? ?(\+|up)|page ?up|pg ?up|chan ?up)$/],
-    ['ch_dn', /^(ch(annel)? ?(dn|down|dwn|-|prev|minus|d)|ch ?-|p ?-|p ?min|p ?(down|dn)|prog(ram)? ?(-|down|dn)|page ?down|pg ?dn|chan ?down)$/],
-    ['mute', /^(mute|muting|mute ?on ?\/? ?off|silence|audio ?mute|av ?mute|tv ?mute)$/],
-    ['input', /^(input|source|sources|src|av|tv ?\/ ?av|av ?\/ ?tv|inputs|input ?select|ext|tv ?\/ ?video|video|hdmi|input ?source|signal|tv ?input)$/],
-    ['ok', /^(ok|enter|select|confirm|center|ok ?\/? ?enter|enter ?\/? ?ok|sel)$/],
-    ['up', /^(up|arrow ?up|cursor ?up|nav ?up|up ?arrow|dir ?up)$/],
-    ['down', /^(down|dn|arrow ?down|cursor ?down|nav ?down|down ?arrow|dir ?down)$/],
-    ['left', /^(left|arrow ?left|cursor ?left|nav ?left|left ?arrow|dir ?left)$/],
-    ['right', /^(right|arrow ?right|cursor ?right|nav ?right|right ?arrow|dir ?right)$/],
-    ['back', /^(back|return|ret|go ?back|previous ?menu)$/],
-    ['exit', /^(exit|quit|esc)$/],
-    ['home', /^(home|smart ?hub|smart|smart ?tv|dashboard|my ?apps|apps)$/],
-    ['menu', /^(menu|settings|setup|setting|options|option|tools|quick ?menu|q ?menu)$/],
-    ['info', /^(info|information|display|disp|osd|i|status)$/],
-    ['guide', /^(guide|epg|program ?guide|tv ?guide)$/],
-    ['playpause', /^(play ?\/? ?pause|pause ?\/? ?play|play ?pause|play ?pa)$/],
-    ['play', /^play$/], ['pause', /^pause$/], ['stop', /^stop$/],
-    ['ff', /^(ff|fast ?forward|fast ?fwd|fast ?fo|fwd|forward|>>|f ?fwd|ffwd|scan ?\+)$/],
-    ['rew', /^(rew|rewind|fr|fast ?rewind|fast ?ba|backward|reverse|rev|<<|rwd|f ?rew|scan ?-)$/],
-    ['next', /^(next|skip ?\+|skip ?next|next ?track|skip ?fwd)$/],
-    ['prev', /^(prev|previous|skip ?-|skip ?prev|prev ?track|skip ?back)$/],
-    ['rec', /^(rec|record)$/],
-    ['red', /^(colou?r ?)?red$/], ['green', /^(colou?r ?)?green$/], ['yellow', /^(colou?r ?)?yellow$/], ['blue', /^(colou?r ?)?blue$/],
-    ['last', /^(last|recall|prev ?ch|pre ?ch|flashback|q ?view)$/]
-  ];
-  for (var dg = 0; dg <= 9; dg++) CANON.push(['d' + dg, new RegExp('^(' + dg + '|num ?' + dg + '|key ?' + dg + '|digit ?' + dg + '|btn ?' + dg + '|n' + dg + ')$')]);
-  function norm(n) { return String(n).toLowerCase().replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim(); }
-  function canon(name) {
-    var n = norm(name);
-    for (var i = 0; i < CANON.length; i++) if (CANON[i][1].test(n)) return CANON[i][0];
-    return null;
-  }
+  var norm = IR.norm, canon = IR.canon;
   var AR = {
     power: 'تشغيل/إيقاف', power_on: 'تشغيل', power_off: 'إيقاف', vol_up: 'رفع الصوت', vol_dn: 'خفض الصوت', ch_up: 'القناة +', ch_dn: 'القناة −',
     mute: 'كتم', input: 'المصدر', ok: 'موافق', up: 'أعلى', down: 'أسفل', left: 'يسار', right: 'يمين', back: 'رجوع', exit: 'خروج', home: 'الرئيسية',
@@ -332,9 +298,31 @@
 
   /* ---------------- transmit ---------------- */
   var txSeq = 0, warnedPreview = false, lastFail = 0;
-  window.irDone = function (id, ok, msg) {
+  var txWaiters = {};
+  window.irDone = function (id, ok, msg, t0, t1) {
+    var w = txWaiters[id];
+    if (w) { delete txWaiters[id]; w({ ok: !!ok, t0: t0, t1: t1 }); }
     if (!ok && Date.now() - lastFail > 3000) { lastFail = Date.now(); toast(msg || 'تعذّر الإرسال'); }
   };
+  /* one clock for transmit, beep and tap times (milliseconds since the phone started) */
+  function clockNow() { if (A && A.now) try { return A.now(); } catch (e) {} return window.performance ? performance.now() : Date.now(); }
+  /* sends without vibration and resolves when the phone has finished emitting: {ok, t0, t1} */
+  function transmitWait(sig) {
+    return new Promise(function (res) {
+      if (!sig || !sig.pattern || !sig.pattern.length) { res({ ok: false }); return; }
+      flashBeam();
+      if (!A) {
+        var t0 = clockNow(), d = IR.duration(sig) / 1000;
+        setTimeout(function () { res({ ok: true, t0: t0, t1: t0 + d }); }, d);
+        if (window.__mockIr) window.__mockIr(sig, t0);
+        return;
+      }
+      if (!IRINFO.has) { toast('هذا الهاتف لا يحتوي على منفذ أشعة تحت الحمراء'); res({ ok: false }); return; }
+      var id = ++txSeq;
+      txWaiters[id] = res;
+      try { A.transmit(id, sig.freq, sig.pattern.join(',')); } catch (e) { delete txWaiters[id]; res({ ok: false }); }
+    });
+  }
   function transmit(sig) {
     if (!sig || !sig.pattern || !sig.pattern.length) { toast('هذا الزر غير مدعوم'); return false; }
     flashBeam();
@@ -487,7 +475,8 @@
       main.appendChild(h('div', { 'class': 'empty' }, [
         h('div', { 'class': 'hero-art', html: ART.svg('remote', 104) }),
         h('h2', { text: 'أضف أول جهاز' }),
-        h('p', { 'class': 'note', text: 'اختر نوع الجهاز وعلامته، ثم جرّب الأزرار حتى يستجيب جهازك. تضم القاعدة المدمجة نحو 9 آلاف ريموت، وتعمل بلا إنترنت.' })
+        h('p', { 'class': 'note', text: 'وجّه الهاتف نحو التلفاز أو المكيف ودع التطبيق يتعرّف عليه تلقائيًا، أو اختر العلامة بنفسك. تضم القاعدة المدمجة نحو 9 آلاف ريموت، وتعمل بلا إنترنت.' }),
+        h('button', { 'class': 'btn pri mt', style: 'width:100%', html: ic('target') + 'التعرّف التلقائي على جهازي', onclick: function () { show(viewAuto); } })
       ]));
     } else {
       main.appendChild(h('div', { 'class': 'sec', html: '<span>أجهزتي</span>' }));
@@ -561,7 +550,15 @@
     var cats = h('div');
     main.appendChild(h('div', { 'class': 'search' }, [q, h('span', { html: ic('search') })]));
     main.appendChild(res); main.appendChild(cats);
-    var g = h('div', { 'class': 'cats mt' });
+    cats.appendChild(h('div', { 'class': 'autocard mt' }, [
+      h('div', { 'class': 'autohead', html: tile('target', 34, 'violet') + '<div><b>التعرّف التلقائي</b><span>دون اختيار العلامة: وجّه الهاتف واضغط زرًا واحدًا</span></div>' }),
+      h('div', { 'class': 'row mt' }, [
+        h('button', { 'class': 'btn pri', html: ic('beam') + 'بالأشعة', onclick: function () { show(viewAuto); } }),
+        h('button', { 'class': 'btn', html: ic('wifi') + 'عبر الواي فاي', onclick: function () { show(viewNet); } })
+      ])
+    ]));
+    cats.appendChild(h('div', { 'class': 'sec', html: '<span>أو اختر نوع الجهاز</span>' }));
+    var g = h('div', { 'class': 'cats' });
     CATS.forEach(function (c) {
       g.appendChild(h('button', { 'class': 'cat', onclick: function () { show(viewBrands, { cat: c.k }); } }, [h('div', { 'class': 'art', html: ART.svg(c.ic, 58) }), h('span', { text: c.ar })]));
     });
@@ -720,7 +717,20 @@
       });
       var engines = cands.filter(function (x) { return x.type === 'engine'; }), models = cands.filter(function (x) { return x.type === 'model'; });
       models.forEach(function (m, k) { m.order = k; });
-      models.sort(function (a, b) { return (a.conv - b.conv) || (b.alts.length - a.alts.length) || (a.order - b.order); });
+      var hintTok = String(args.hint || '').toUpperCase().split(/[^A-Z0-9]+/).filter(function (t) { return t.length >= 4 && /\d/.test(t) && /[A-Z]/.test(t); });
+      function hits(name) { var nm = String(name).toUpperCase(); return hintTok.some(function (t) { return nm.indexOf(t) >= 0 || (t.length >= 7 && nm.indexOf(t.slice(0, 6)) >= 0); }); }
+      models.forEach(function (m) {
+        m.hint = 1;
+        if (!hintTok.length) return;
+        if (hits(m.model)) { m.hint = 0; return; }
+        for (var q = 0; q < m.alts.length; q++) if (hits(m.alts[q].m)) {
+          var x = m.alts[q];
+          m.alts[q] = { m: m.model, file: m.file, i: m.i, buttons: m.buttons };
+          m.model = x.m; m.file = x.file; m.i = x.i; m.buttons = x.buttons; m.hint = 0;
+          break;
+        }
+      });
+      models.sort(function (a, b) { return (a.hint - b.hint) || (a.conv - b.conv) || (b.alts.length - a.alts.length) || (a.order - b.order); });
       var tabs = args.only ? [] : (args.tabs || []).map(function (t) { return { type: 'tab', key: t[0], model: t[1] || 'Unknown', label: (t[1] && t[1] !== 'Unknown' ? t[1] : niceBrand(args.brand)) }; });
       cands = engines.concat(tabs, models);
       if (isAc && !args.only) eng.tail.forEach(function (e) { cands.push({ type: 'engine', e: e, label: e.label, generic: true }); });
@@ -730,16 +740,7 @@
   }
 
   /* key that is equal for the same code whether stored parsed or as a raw capture */
-  function sigKey(code) {
-    if (/^RC[56]/.test(code)) return code;
-    var s = IR.signal(code); if (!s) return code;
-    var p = s.pattern, i = p[0] > 2000 ? 2 : 0, marks = [], spaces = [];
-    for (var j = i; j + 1 < p.length; j += 2) { if (p[j + 1] > 6000) break; marks.push(p[j]); spaces.push(p[j + 1]); }
-    if (spaces.length < 8) return code;
-    var mm = Math.min.apply(null, marks), ms = Math.min.apply(null, spaces), out = i ? Math.round(p[0] / 1000) + '/' + Math.round(p[1] / 1000) + ':' : '';
-    for (var k = 0; k < spaces.length; k++) out += (marks[k] > 1.6 * mm ? 2 : 0) + (spaces[k] > 1.6 * ms ? 1 : 0);
-    return out;
-  }
+  function sigKey(code) { return IR.key(code); }
   function wizard(wrap, c, args, cands, entry) {
     var isAc = c.kind === 'ac';
     var i = 0, tested = false, auto = null, key = 'power';
@@ -1302,9 +1303,424 @@
       h('div', { 'class': 'kv', html: '<span>الإصدار</span><span>' + esc(A && A.version ? A.version() : '1.0') + '</span>' }),
       h('div', { 'class': 'kv', html: '<span>قاعدة الريموتات</span><span>' + (DB.search ? DB.search.length : '≈8900') + ' ريموت + ' + ((DB.index && DB.index.actab) ? DB.index.actab.reduce(function (a, x) { return a + x[1].length; }, 0) : 0) + ' مكيف بتحكم كامل</span>' }),
       h('div', { 'class': 'kv', html: '<span>العلامات التجارية</span><span>' + countBrands() + '</span>' }),
-      h('p', { 'class': 'note', style: 'margin:10px 0 0', html: 'مصادر الأكواد: مشروع Flipper-IRDB المفتوح (CC0)، وجداول المكيفات من SmartIR (ترخيص MIT، حقوق Vassilis Panos والمساهمين). بروتوكولات Gree وMidea وCoolix وLG مطابَقة مع تسجيلات حقيقية من ريموتات أصلية. التطبيق لا يحتاج إلى الإنترنت ولا يجمع أي بيانات.' + (meta.built ? '<br>تاريخ القاعدة: ' + esc(meta.built) : '') }),
+      h('p', { 'class': 'note', style: 'margin:10px 0 0', html: 'مصادر الأكواد: مشروع Flipper-IRDB المفتوح (CC0)، وجداول المكيفات من SmartIR (ترخيص MIT، حقوق Vassilis Panos والمساهمين). بروتوكولات Gree وMidea وCoolix وLG مطابَقة مع تسجيلات حقيقية من ريموتات أصلية.<br>الخصوصية: لا يرسل التطبيق أي بيانات إلى الإنترنت. يستخدم الميكروفون أثناء التعرّف التلقائي على المكيف فقط ليسمع صوت التنبيه، ولا يسجّل شيئًا ولا يحفظه، ويبحث في شبكة الواي فاي المنزلية عن التلفزيونات الذكية حين تطلب ذلك.' + (meta.built ? '<br>تاريخ القاعدة: ' + esc(meta.built) : '') }),
       h('p', { 'class': 'note ltr', style: 'margin:8px 0 0;font-size:11.5px;text-align:left', text: 'Contains/accesses irdb by Simon Peter and contributors, used under permission. For licensing details and for information on how to contribute to the database, see https://github.com/probonopd/irdb' })
     ]));
+  }
+
+
+  /* ---------------- automatic detection ---------------- */
+  /* The phone can only send infrared, it cannot read anything back from the TV or AC. So detection fires the most
+     common codes for the device type in quick bursts (several codes per transmission), notices the device's reaction
+     (the user taps, or the microphone hears an AC's beep), then halves the suspects until one code is left. */
+  var AUTO = [
+    { k: 'tv', ar: 'تلفاز', art: 'tv', cat: 'tv', modes: [['tv_vol', 'التلفاز يعمل الآن', 'أسرع وأدق: سيظهر شريط الصوت على الشاشة', 'speaker', 'blue'], ['tv_pwr', 'التلفاز مُطفأ', 'سيعمل التلفاز أو ينطفئ عند التعرّف', 'power', 'red']] },
+    { k: 'ac', ar: 'مكيف', art: 'ac', cat: 'ac', mic: true, modes: [['ac_on', 'المكيف مُطفأ أو يعمل', 'سيُصدر المكيف صوت تنبيه ويعمل على التبريد 24°', 'cool', 'blue']] },
+    { k: 'rcv', ar: 'رسيفر', art: 'rcv', cat: 'rcv', modes: [['rcv_vol', 'الرسيفر يعمل الآن', 'سيظهر شريط الصوت على شاشة التلفاز', 'speaker', 'blue'], ['rcv_pwr', 'الرسيفر مُطفأ', 'سيعمل أو ينطفئ عند التعرّف', 'power', 'red']] },
+    { k: 'sound', ar: 'ساوندبار ومكبر صوت', art: 'sound', cat: 'sound', modes: [['sound_vol', 'الجهاز يعمل الآن', 'سيرتفع الصوت قليلًا عند التعرّف', 'speaker', 'blue']] },
+    { k: 'proj', ar: 'بروجكتور', art: 'proj', cat: 'proj', modes: [['proj_pwr', 'البروجكتور مُطفأ أو يعمل', 'سيعمل أو ينطفئ عند التعرّف', 'power', 'red']] },
+    { k: 'box', ar: 'تي في بوكس', art: 'box', cat: 'box', modes: [['box_pwr', 'الجهاز مُطفأ أو يعمل', 'سيعمل أو ينطفئ عند التعرّف', 'power', 'red']] },
+    { k: 'fan', ar: 'مروحة', art: 'fan', cat: 'fan', modes: [['fan_pwr', 'المروحة مُطفأة أو تعمل', 'ستعمل أو تتوقف عند التعرّف', 'power', 'green']] }
+  ];
+  var THE = { tv: 'التلفاز', ac: 'المكيف', rcv: 'الرسيفر', sound: 'الجهاز', proj: 'البروجكتور', box: 'الجهاز', fan: 'المروحة' };
+  function models(n) { return n <= 1 ? 'موديل واحد' : n === 2 ? 'موديلين' : n <= 10 ? n + ' موديلات' : n + ' موديلًا'; }
+  function autoCat(k) { for (var i = 0; i < AUTO.length; i++) if (AUTO[i].k === k) return AUTO[i]; return AUTO[0]; }
+  function viewAuto() {
+    setBar('التعرّف التلقائي', 'وجّه الهاتف نحو الجهاز');
+    main.appendChild(h('div', { 'class': 'hero' }, [h('div', { html: tile('target', 52, 'violet') }), h('div', { html: '<b>ما الجهاز الذي تريد التعرّف عليه؟</b><span>دون اختيار العلامة التجارية</span>' })]));
+    var g = h('div', { 'class': 'cats' });
+    AUTO.forEach(function (a) {
+      g.appendChild(h('button', { 'class': 'cat', onclick: function () { pickMode(a); } }, [h('div', { 'class': 'art', html: ART.svg(a.art, 58) }), h('span', { text: a.ar })]));
+    });
+    main.appendChild(g);
+    main.appendChild(h('div', { 'class': 'card mt2' }, [
+      h('div', { 'class': 'kv', html: '<span><b>كيف يعمل؟</b></span><span></span>' }),
+      h('p', { 'class': 'note', style: 'margin:4px 0 0', text: 'الهاتف يرسل الأشعة ولا يستقبلها، والأجهزة لا تُعلن عن اسمها. لذلك يُطلق التطبيق أشهر الأكواد بسرعة، عدة أكواد في كل نبضة، ويتوقف لحظة استجابة جهازك، ثم يضيّق الاحتمالات حتى يصل إلى الكود الصحيح وحده. مع المكيف يسمع التطبيق صوت التنبيه بالميكروفون فيتوقف من تلقاء نفسه.' })
+    ]));
+    main.appendChild(h('div', { 'class': 'list mt' }, [li('tile:wifi:sky', 'تلفاز ذكي متصل بالواي فاي؟', 'نجده باسمه وموديله على شبكتك', null, function () { show(viewNet); })]));
+  }
+  function pickMode(a) {
+    if (a.modes.length === 1) { show(viewScan, { k: a.k, mode: a.modes[0][0] }); return; }
+    var l = h('div', { 'class': 'list' });
+    a.modes.forEach(function (m) { l.appendChild(li('tile:' + m[3] + ':' + m[4], m[1], m[2], null, function () { closeSheet(); show(viewScan, { k: a.k, mode: m[0] }); })); });
+    openSheet('حالة ' + (THE[a.k] || a.ar) + ' الآن', l);
+  }
+  function scanSig(e) {
+    if (e._sig !== undefined) return e._sig;
+    var s = null;
+    if (e.c.indexOf('E:') === 0) { var q = e.c.split(':'); s = IR.acSignal(q[1], +q[2], { power: true, mode: 'cool', temp: 24, fan: 'auto', fresh: true }); }
+    else s = IR.signal(e.c);
+    e._sig = s || null;
+    return e._sig;
+  }
+  function fileBrand(fid) {
+    var idx = DB.index;
+    for (var cn in idx.cats) { var arr = idx.cats[cn]; for (var i = 0; i < arr.length; i++) if (arr[i][1] === fid) return arr[i][0]; }
+    for (var k = 0; k < idx.conv.length; k++) if (idx.conv[k][1] === fid) return idx.conv[k][0];
+    return '';
+  }
+  function viewScan(args, entry) {
+    var a = autoCat(args.k), mode = args.mode, isAc = a.k === 'ac', power = /_pwr$/.test(mode);
+    var P1 = isAc ? { n: 4, ms: 1600, pause: 550, win: [4500, 100] } : power ? { n: 3, ms: 1000, pause: 1100, win: [5500, 150] } : { n: 6, ms: 1300, pause: 450, win: [3300, 80] };
+    var GAP = 45000;
+    setBar('البحث التلقائي', a.ar);
+    var st = { list: null, i: 0, hist: [], running: false, phase: 'scan', micOk: false, inflight: null, timer: null, waitBeep: null };
+    window.__scan = st;
+    var box = h('div', { 'class': 'scan' });
+    main.appendChild(box);
+    entry.leave = function () {
+      st.running = false; st.phase = 'gone'; clearTimeout(st.timer);
+      if (A && A.listen) try { A.listen(false); } catch (e) {}
+      window.onBeep = window.onMic = window.onMicLevel = window.__resumeScan = null;
+    };
+    /* the microphone stops when the app goes to the background: start it again on return */
+    window.__resumeScan = function () { if (isAc && A && A.listen && (st.phase === 'scan' || st.phase === 'narrow')) try { A.listen(true); } catch (e) {} };
+    var ring, count, now, micEl, meter, ctl;
+    function layout() {
+      box.innerHTML = '';
+      box.appendChild(h('div', { 'class': 'scanhead', html: ART.svg(a.art, 54) + '<div><b>وجّه أعلى الهاتف نحو ' + esc(THE[a.k] || a.ar) + '</b><span>' + esc(isAc ? 'من مسافة 1–4 أمتار، وحافظ على الهدوء ليسمع الهاتف صوت المكيف' : 'من مسافة 1–3 أمتار، واضغط الزر الأخضر فور استجابة الجهاز') + '</span></div>' }));
+      ring = h('div', { 'class': 'ring' });
+      count = h('div', { 'class': 'rc-count' });
+      box.appendChild(h('div', { 'class': 'ringwrap' }, [ring, count]));
+      now = h('div', { 'class': 'now' });
+      box.appendChild(now);
+      if (isAc) {
+        meter = h('i');
+        micEl = h('div', { 'class': 'micpill' }, [h('span', { html: ic('mic') }), h('b', { text: 'جارٍ تشغيل الميكروفون…' }), h('em', {}, [meter])]);
+        box.appendChild(micEl);
+        if (st.micWhy !== undefined) paintMic();
+      }
+      ctl = h('div', { 'class': 'ctl' });
+      box.appendChild(ctl);
+    }
+    function paintMic() {
+      if (!micEl) return;
+      var ok = st.micOk, why = st.micWhy;
+      micEl.className = 'micpill' + (ok ? ' on' : ' off');
+      micEl.querySelector('b').textContent = ok ? 'يستمع لصوت تنبيه المكيف' : why === 'denied' ? 'الميكروفون غير مسموح: اضغط الزر الأخضر عند سماع التنبيه' : why === 'preview' ? 'الميكروفون يعمل داخل التطبيق على الهاتف' : 'تعذّر تشغيل الميكروفون: اضغط الزر الأخضر عند سماع التنبيه';
+    }
+    function paint(codes) {
+      var n = st.list ? st.list.length : 0, done = Math.min(st.i, n), pct = n ? done / n : 0, R = 70, C = 2 * Math.PI * R;
+      ring.innerHTML = '<svg viewBox="0 0 170 170"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a99fff"/><stop offset="1" stop-color="#3ed3f0"/></linearGradient></defs>' +
+        '<circle cx="85" cy="85" r="' + R + '" fill="none" stroke="currentColor" stroke-opacity=".1" stroke-width="10"/>' +
+        '<circle cx="85" cy="85" r="' + R + '" fill="none" stroke="url(#sg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (C * pct) + ' ' + C + '" transform="rotate(-90 85 85)"/></svg>';
+      count.innerHTML = '<b>' + done + '</b><span>من ' + n + ' كودًا</span>';
+      if (codes) {
+        var names = [];
+        codes.forEach(function (e) { (e.b || []).slice(0, 2).forEach(function (b) { b = niceBrand(b); if (names.indexOf(b) < 0) names.push(b); }); });
+        now.innerHTML = '<span class="pulse-dot"></span>يجرّب الآن: <b class="ltr">' + esc(names.slice(0, 4).join(' · ')) + '</b>';
+      }
+    }
+    function scanControls() {
+      ctl.innerHTML = '';
+      ctl.appendChild(h('button', { 'class': 'btn okb big', html: ic('check') + (isAc ? 'أصدر المكيف صوتًا!' : 'استجاب جهازي!'), onclick: function () { responded(clockNow(), false); } }));
+      ctl.appendChild(h('div', { 'class': 'row mt' }, [
+        h('button', { 'class': 'btn ghost', html: st.running ? ic('pause') + 'إيقاف مؤقت' : ic('play') + 'متابعة', onclick: function () { if (st.running) { st.running = false; clearTimeout(st.timer); } else { st.running = true; loop(); } scanControls(); } }),
+        h('button', { 'class': 'btn ghost', html: ic('close') + 'إلغاء', onclick: goBack })
+      ]));
+    }
+    function plan(from) {
+      var out = [], f = null, ms = 0, i = from, list = st.list;
+      while (i < list.length && out.length < P1.n) {
+        var sg = scanSig(list[i]);
+        if (!sg) { i++; continue; }
+        var fc = Math.round(sg.freq / 1000), d = IR.duration(sg) / 1000;
+        if (out.length && (fc !== f || ms + d + GAP / 1000 > P1.ms)) break;
+        if (!out.length) f = fc;
+        out.push(list[i]); ms += d + (out.length > 1 ? GAP / 1000 : 0); i++;
+      }
+      return { codes: out, next: i };
+    }
+    function sendSet(codes) {
+      /* codes of different carriers go in separate transmissions */
+      var groups = [], cur = null;
+      codes.forEach(function (e) {
+        if (/^RC[56]/.test(e.c)) e._sig = undefined; /* flip the toggle bit so a resend counts as a new press */
+        var sg = scanSig(e); if (!sg) return;
+        var fc = Math.round(sg.freq / 1000), d = IR.duration(sg) / 1000;
+        if (!cur || cur.f !== fc || cur.items.length >= 8 || cur.ms + d + GAP / 1000 > 1800) { cur = { f: fc, items: [], ms: 0 }; groups.push(cur); }
+        cur.items.push(e); cur.ms += d + GAP / 1000;
+      });
+      var t0 = null, chain = Promise.resolve();
+      groups.forEach(function (g) {
+        chain = chain.then(function () {
+          var bu = IR.burst(g.items.map(scanSig), GAP);
+          return transmitWait(bu).then(function (r) { if (t0 === null) t0 = r.t0; return new Promise(function (ok) { setTimeout(ok, 120); }); });
+        });
+      });
+      return chain.then(function () { return t0; });
+    }
+    function loop() {
+      if (!st.running || st.phase !== 'scan') return;
+      if (st.i >= st.list.length) { finished(); return; }
+      var b = plan(st.i);
+      st.i = b.next;
+      if (!b.codes.length) { loop(); return; }
+      paint(b.codes);
+      var bu = IR.burst(b.codes.map(scanSig), GAP);
+      st.started = true;
+      st.inflight = transmitWait(bu).then(function (r) {
+        if (r.ok) b.codes.forEach(function (e, k) { st.hist.push({ e: e, start: r.t0 + (k ? bu.ends[k - 1] + GAP : 0) / 1000, end: r.t0 + bu.ends[k] / 1000 }); });
+        st.inflight = null;
+        if (!r.ok && A && !IRINFO.has) { st.running = false; return; }
+        if (st.running && st.phase === 'scan') st.timer = setTimeout(loop, P1.pause);
+      });
+    }
+    function finished() {
+      st.running = false; st.phase = 'end';
+      paint(null);
+      now.innerHTML = 'جرّبنا كل الأكواد المعروفة لهذا النوع.';
+      ctl.innerHTML = '';
+      ctl.appendChild(h('p', { 'class': 'note', text: 'إذا لم يستجب الجهاز: اقترب منه، وتأكد أن الهاتف فيه منفذ أشعة وأن الجهاز موصول بالكهرباء، ثم أعد البحث. أو اختر العلامة بنفسك.' }));
+      ctl.appendChild(h('div', { 'class': 'row' }, [
+        h('button', { 'class': 'btn pri', html: ic('restore') + 'إعادة البحث', onclick: function () { st.i = 0; st.hist = []; st.phase = 'scan'; st.running = true; scanControls(); loop(); } }),
+        h('button', { 'class': 'btn ghost', html: ic('list') + 'اختيار العلامة', onclick: function () { replace(viewBrands, { cat: a.cat }); } })
+      ]));
+    }
+    function responded(t, byBeep) {
+      if (st.phase !== 'scan') return;
+      st.running = false; st.phase = 'narrow'; clearTimeout(st.timer);
+      ctl.innerHTML = '<p class="note" style="text-align:center">لحظة…</p>';
+      (st.inflight || Promise.resolve()).then(function () {
+        /* suspects: codes being sent during the moments before the reaction (a device may act on the first frame of a long code) */
+        var W = byBeep ? [1600, 10] : P1.win, seen = {}, c = [];
+        st.hist.forEach(function (x) { if (x.start <= t - W[1] && x.end >= t - W[0] && !seen[x.e.c]) { seen[x.e.c] = 1; c.push(x.e); } });
+        if (!c.length) st.hist.slice(-2 * P1.n).forEach(function (x) { if (!seen[x.e.c]) { seen[x.e.c] = 1; c.push(x.e); } });
+        if (!c.length) { resume(); return; }
+        st.cands = c; st.miss = 0; st.auto = byBeep && st.micOk;
+        step();
+      });
+    }
+    function resume() {
+      st.phase = 'scan'; st.running = true; st.cands = null;
+      layout(); paint(null); scanControls(); loop();
+    }
+    function waitForBeep(from, ms) {
+      return new Promise(function (res) {
+        var done = false, tm = setTimeout(function () { if (!done) { done = true; st.waitBeep = null; res(false); } }, ms);
+        st.waitBeep = function (tb) { if (!done && tb >= from - 30) { done = true; clearTimeout(tm); st.waitBeep = null; res(true); } };
+      });
+    }
+    function askUser(text, again) {
+      return new Promise(function (res) {
+        ctl.innerHTML = '';
+        ctl.appendChild(h('h3', { 'class': 'qtitle', text: text }));
+        ctl.appendChild(h('div', { 'class': 'q' }, [
+          h('button', { 'class': 'btn ghost', html: ic('close') + 'لا', onclick: function () { res(false); } }),
+          h('button', { 'class': 'btn okb', html: ic('check') + 'نعم', onclick: function () { res(true); } })
+        ]));
+        ctl.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', html: ic('restore') + 'أعد الإرسال', onclick: function () { again().then(function () { }); } }));
+      });
+    }
+    function testSet(codes, label) {
+      now.innerHTML = '<span class="pulse-dot"></span>' + esc(label);
+      ctl.innerHTML = '<p class="note" style="text-align:center">' + ic('beam') + ' يُرسل…</p>';
+      if (st.auto) {
+        /* listen from before the first code: the AC beeps while the rest of the set is still being sent */
+        var from = clockNow(), heard = false;
+        st.waitBeep = function (tb) { if (tb >= from - 30) heard = true; };
+        return sendSet(codes).then(function () {
+          if (heard) { st.waitBeep = null; return true; }
+          return waitForBeep(from, 1800);
+        });
+      }
+      return sendSet(codes).then(function () {
+        return askUser(isAc ? 'هل أصدر المكيف صوتًا الآن؟' : power ? 'هل عمل الجهاز أو انطفأ الآن؟' : 'هل ظهر شريط الصوت أو ارتفع الصوت الآن؟', function () { return sendSet(codes); });
+      });
+    }
+    function step() {
+      if (st.phase !== 'narrow') return;
+      var c = st.cands, n0 = c.length;
+      count.innerHTML = '<b>' + n0 + '</b><span>' + (n0 === 1 ? 'كود متبقٍّ' : 'أكواد محتملة') + '</span>';
+      if (n0 === 1) { confirmOne(c[0], 0); return; }
+      var half = Math.ceil(n0 / 2), A1 = c.slice(0, half), B1 = c.slice(half);
+      var lbl = 'نضيّق الاحتمالات: نجرّب ' + A1.length + ' من ' + n0;
+      testSet(A1, lbl).then(function (hit) {
+        if (st.phase !== 'narrow') return;
+        if (hit) { st.cands = A1; step(); return; }
+        if (!st.auto) { st.cands = B1; step(); return; }
+        testSet(B1, 'نجرّب ' + B1.length + ' المتبقية').then(function (h2) {
+          if (st.phase !== 'narrow') return;
+          if (h2) { st.cands = B1; step(); return; }
+          st.miss++;
+          if (st.miss >= 2) { st.auto = false; toast('لم نسمع المكيف، أجب أنت عن السؤال'); }
+          step();
+        });
+      });
+    }
+    function confirmOne(e, tries) {
+      testSet([e], 'نتأكد من الكود الأخير').then(function (hit) {
+        if (st.phase !== 'narrow') return;
+        if (hit) { found(e); return; }
+        if (st.auto && tries < 1) { confirmOne(e, tries + 1); return; }
+        if (st.auto) { st.auto = false; confirmOne(e, 0); return; }
+        toast('لم يتأكد الكود، نتابع البحث');
+        resume();
+      });
+    }
+    function found(e) {
+      st.phase = 'found';
+      if (A && A.listen) try { A.listen(false); } catch (x) {}
+      var brands = (e.b || []).map(niceBrand), brand = brands[0] || '';
+      box.innerHTML = '';
+      box.appendChild(h('div', { 'class': 'foundcard' }, [
+        h('div', { 'class': 'foundart', html: ART.svg(a.art, 86) + '<span class="badge">' + ic('check') + '</span>' }),
+        h('h2', { text: 'تم التعرّف على جهازك!' }),
+        h('p', { 'class': 'note', text: (e.c.indexOf('E:') === 0 || (e.r || []).some(function (r) { return typeof r === 'string'; })) ? 'ريموت بتحكم كامل في الحرارة والوضع والمروحة، يعمل مع:' : 'هذا الكود مستخدم في ' + models(Math.max(1, e.n)) + ' من:' })
+      ]));
+      var chips = h('div', { 'class': 'chips', style: 'justify-content:center' });
+      brands.slice(0, 8).forEach(function (b) { chips.appendChild(h('span', { 'class': 'chip bchip', html: ART.avatar(b, 24) + esc(b) })); });
+      box.appendChild(chips);
+      var name = h('input', { value: (a.ar.split(' ')[0]) + (brand ? ' ' + brand : ''), maxlength: 40, 'class': 'mt2' });
+      box.appendChild(name);
+      box.appendChild(h('button', { 'class': 'btn pri mt', style: 'width:100%', html: ic('save') + 'حفظ وفتح الريموت', onclick: function () { saveFound(e, name.value.trim() || a.ar, brand); } }));
+      box.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', html: ic('swap') + 'ليس هذا، تابع البحث', onclick: function () { if (A && A.listen && isAc) try { A.listen(true); } catch (x) {} resume(); } }));
+    }
+    function saveFound(e, name, brand) {
+      var r = { id: uid(), created: Date.now(), used: Date.now(), name: name, cat: a.cat, brand: brand };
+      var done = function () {
+        S.remotes.push(r); save();
+        while (stack.length > 1) { var x = stack.pop(); if (x.leave) x.leave(); }
+        show(viewRemote, { id: r.id }); toast('تم حفظ «' + name + '»');
+      };
+      if (e.c.indexOf('E:') === 0) {
+        var q = e.c.split(':');
+        r.kind = 'ac'; r.model = q[1] === 'lg' ? 'LG ' + q[2] : IR.AC[q[1]].name;
+        r.ac = { engine: q[1], variant: +q[2], state: acDefaultState() };
+        done(); return;
+      }
+      var tref = (e.r || []).filter(function (x) { return typeof x === 'string' && x.indexOf('T:') === 0; })[0];
+      if (tref && e.c.indexOf('S:') === 0 && isAc) {
+        r.kind = 'ac'; r.ac = { tab: tref.slice(2), state: null };
+        acTable(tref.slice(2)).then(function (T) { r.model = T.n && T.n[0] && T.n[0] !== 'Unknown' ? T.n[0] : 'تحكم كامل'; done(); }).catch(function () { r.model = 'تحكم كامل'; done(); });
+        return;
+      }
+      var refs = (e.r || []).filter(function (x) { return x && typeof x === 'object'; });
+      var fids = []; refs.forEach(function (x) { if (fids.indexOf(x[0]) < 0) fids.push(x[0]); });
+      Promise.all(fids.map(function (f) { return brandFile(f).then(function (ms) { return { f: f, ms: ms }; }); })).then(function (L) {
+        var best = null, bad = /service|factory|svc|test/i;
+        refs.forEach(function (x) {
+          var file = L.filter(function (y) { return y.f === x[0]; })[0]; if (!file) return;
+          var m = file.ms[x[1]]; if (!m) return;
+          var bs = m[1].filter(function (b) { return IR.supported(b[1]); });
+          var score = bs.length - (bad.test(m[0]) ? 1000 : 0);
+          if (!best || score > best.score) best = { score: score, m: m, bs: bs, f: x[0] };
+        });
+        if (!best) { toast('تعذّر تحميل الريموت'); return; }
+        r.brand = niceBrand(fileBrand(best.f)) || brand;
+        r.model = best.m[0];
+        r.buttons = best.bs;
+        r.kind = isAc ? 'acfile' : cat(a.cat).kind;
+        r.src = { brand: fileBrand(best.f), files: fids, conv: [], tabs: [] };
+        done();
+      });
+    }
+    layout();
+    ctl.innerHTML = '<p class="note" style="text-align:center">جارٍ التحضير…</p>';
+    json('db/scan/' + mode + '.json').then(function (d) {
+      if (st.phase === 'gone') return;
+      st.list = d.list.filter(function (e) { return e.c.indexOf('E:') === 0 || IR.supported(e.c); });
+      paint(null);
+      if (isAc) {
+        window.onMic = function (ok, why) { st.micOk = !!ok; st.micWhy = ok ? '' : (why || 'error'); paintMic(); };
+        window.onMicLevel = function (db) { if (meter) meter.style.width = Math.max(4, Math.min(100, (db + 70) * 1.6)) + '%'; };
+        window.onBeep = function (t) {
+          if (st.waitBeep) { st.waitBeep(t); return; }
+          if (st.phase === 'scan' && st.started) responded(t, true);
+        };
+        if (A && A.listen) try { A.listen(true); } catch (x) { window.onMic(false, 'error'); }
+        else window.onMic(false, 'preview');
+      }
+      st.running = true;
+      scanControls();
+      loop();
+    }).catch(function () { ctl.innerHTML = '<p class="note">تعذّر تحميل قائمة الأكواد.</p>'; });
+  }
+
+  /* smart TVs on the home Wi-Fi (SSDP/UPnP): they announce their maker and model */
+  var NET_BRANDS = [
+    [/samsung/i, 'Samsung', 'tv'], [/\blg\b|lg electronics|webos|lge/i, 'LG', 'tv'], [/sony|bravia/i, 'Sony', 'tv'], [/\btcl\b|thunderbird/i, 'TCL', 'tv'],
+    [/hisense|vidaa/i, 'Hisense', 'tv'], [/xiaomi|\bmi tv|mitv|redmi/i, 'Xiaomi', 'tv'], [/philips|tp ?vision/i, 'Philips', 'tv'], [/panasonic|viera/i, 'Panasonic', 'tv'],
+    [/sharp|aquos/i, 'Sharp', 'tv'], [/toshiba/i, 'Toshiba', 'tv'], [/haier/i, 'Haier', 'tv'], [/vizio/i, 'Vizio', 'tv'], [/skyworth/i, 'Skyworth', 'tv'], [/grundig/i, 'Grundig', 'tv'],
+    [/roku/i, 'Roku', 'box'], [/amazon|fire ?tv/i, 'Amazon', 'box'], [/nvidia|shield/i, 'Nvidia', 'box'], [/apple/i, 'Apple', 'box'],
+    [/bose/i, 'Bose', 'sound'], [/sonos/i, 'Sonos', 'sound'], [/\bjbl\b|harman/i, 'JBL', 'sound'], [/yamaha/i, 'Yamaha', 'amp'], [/denon|marantz/i, 'Denon', 'amp'], [/onkyo/i, 'Onkyo', 'amp'],
+    [/epson/i, 'Epson', 'proj'], [/benq/i, 'BenQ', 'proj'], [/optoma/i, 'Optoma', 'proj']
+  ];
+  var NET_SKIP = /gateway|wandevice|wanconnection|router|printer|scanner|nas\b|tp-link|tplink|huawei|zte|netgear|d-link|dlink|tenda|mikrotik|ubiquiti|synology|qnap|brother|canon|hewlett|\bhp\b|fritz|linksys|asus|mercusys|optixstar/i;
+  var netSeq = 0;
+  function netGuess(d) {
+    var text = [d.manufacturer, d.model, d.name, d.server, d.desc].join(' ');
+    if (/google|chromecast/i.test(text)) return { cast: true };
+    for (var i = 0; i < NET_BRANDS.length; i++) if (NET_BRANDS[i][0].test(text)) return { brand: NET_BRANDS[i][1], cat: NET_BRANDS[i][2] };
+    return null;
+  }
+  function viewNet(args, entry) {
+    setBar('البحث في الواي فاي', 'تلفزيونات وأجهزة ذكية على شبكتك');
+    var box = h('div');
+    main.appendChild(box);
+    entry.leave = function () { window.onDiscover = null; };
+    function searching() {
+      box.innerHTML = '';
+      box.appendChild(h('div', { 'class': 'netwait' }, [h('div', { 'class': 'radar', html: ic('wifi') }), h('h3', { text: 'نبحث في شبكة الواي فاي…' }), h('p', { 'class': 'note', text: 'يجب أن يكون الهاتف والتلفاز متصلين بالشبكة نفسها، وأن يكون التلفاز يعمل.' })]));
+    }
+    function results(list) {
+      box.innerHTML = '';
+      var known = [], other = [];
+      list.forEach(function (d) {
+        var g = netGuess(d), text = [d.manufacturer, d.model, d.name, d.type].join(' ');
+        if (g && g.brand) known.push({ d: d, g: g });
+        else if (!NET_SKIP.test(text) && (d.manufacturer || d.name)) other.push({ d: d, g: g });
+      });
+      if (!known.length) {
+        box.appendChild(h('div', { 'class': 'empty' }, [h('div', { 'class': 'hero-art', html: tile('wifi', 96, 'sky') }), h('h2', { text: 'لم نجد تلفازًا ذكيًا على الشبكة' }), h('p', { 'class': 'note', text: 'تأكد أن التلفاز يعمل ومتصل بالواي فاي نفسه، وأنها ليست شبكة ضيوف. التلفزيونات غير الذكية لا تظهر هنا: استخدم التعرّف بالأشعة.' })]));
+      } else {
+        box.appendChild(h('div', { 'class': 'sec', html: '<span>وجدنا على شبكتك</span><span>' + known.length + '</span>' }));
+        var l = h('div', { 'class': 'list' });
+        known.forEach(function (x) {
+          var d = x.d, title = d.name || (x.g.brand + ' ' + (d.model || '')), sub = [d.manufacturer, d.model, d.number && d.number !== d.model ? d.number : ''].filter(Boolean).join(' · ');
+          l.appendChild(li('art:' + cat(x.g.cat).ic, title, sub || x.g.brand, d.ip, function () { openNetDevice(x.g, d); }));
+        });
+        box.appendChild(l);
+      }
+      if (other.length) {
+        box.appendChild(h('div', { 'class': 'sec', html: '<span>أجهزة أخرى على الشبكة</span><span>' + other.length + '</span>' }));
+        var l2 = h('div', { 'class': 'list' });
+        other.slice(0, 15).forEach(function (x) {
+          var d = x.d;
+          l2.appendChild(li('tile:wifi:slate', d.name || d.model || d.manufacturer, [d.manufacturer, d.model].filter(Boolean).join(' · ') + (x.g && x.g.cast ? ' · لا يُتحكم فيه بالأشعة' : ''), d.ip, function () { toast(x.g && x.g.cast ? 'هذا الجهاز يُشغَّل من الهاتف عبر الشبكة، ولا يستقبل الأشعة' : 'لم نتعرف على علامة هذا الجهاز'); }));
+        });
+        box.appendChild(l2);
+      }
+      box.appendChild(h('div', { 'class': 'row mt2' }, [
+        h('button', { 'class': 'btn ghost', html: ic('restore') + 'إعادة البحث', onclick: run }),
+        h('button', { 'class': 'btn pri', html: ic('beam') + 'التعرّف بالأشعة', onclick: function () { replace(viewAuto); } })
+      ]));
+    }
+    function run() {
+      if (!A || !A.discover) {
+        box.innerHTML = '';
+        box.appendChild(h('div', { 'class': 'empty' }, [h('div', { 'class': 'hero-art', html: tile('wifi', 96, 'sky') }), h('h2', { text: 'يعمل داخل التطبيق على الهاتف' }), h('p', { 'class': 'note', text: 'البحث في الشبكة يحتاج إلى التطبيق المثبّت على هاتف متصل بالواي فاي.' })]));
+        return;
+      }
+      searching();
+      var id = ++netSeq, finished = false;
+      window.onDiscover = function (rid, txt) {
+        if (rid !== id || finished) return;
+        finished = true;
+        var list = []; try { list = JSON.parse(txt); } catch (e) {}
+        results(list);
+      };
+      setTimeout(function () { if (!finished) { finished = true; results([]); } }, 15000);
+      try { A.discover(id); } catch (e) { finished = true; results([]); }
+    }
+    run();
+  }
+  function openNetDevice(g, d) {
+    var c = cat(g.cat), b = null;
+    brandsFor(c).forEach(function (x) { if (!b && x.name.toLowerCase() === g.brand.toLowerCase()) b = x; });
+    if (!b) { toast('سنبحث عن ' + g.brand + ' في القائمة'); show(viewBrands, { cat: c.k }); return; }
+    toast('الموديل: ' + (d.model || d.name || g.brand));
+    show(viewMatch, { cat: c.k, brand: b.name, files: b.files, conv: b.conv, tabs: b.tabs, hint: [d.model, d.number, d.name].join(' ') });
   }
 
   function countBrands() {
@@ -1326,7 +1742,11 @@
     });
   }
   window.toast = toast;
-  window.onResumeApp = function () { readIr(); if (VOL && A && S.set.volKeys) try { A.setVolumeKeys(true); } catch (e) {} };
-  window.__app = { S: S, show: show, views: { home: viewHome, add: viewAdd, brands: viewBrands, match: viewMatch, remote: viewRemote, settings: viewSettings, imp: viewImport }, label: label, canon: canon, brandsFor: brandsFor, cat: cat, DB: DB };
+  window.onResumeApp = function () {
+    readIr();
+    if (VOL && A && S.set.volKeys) try { A.setVolumeKeys(true); } catch (e) {}
+    if (window.__resumeScan) window.__resumeScan();
+  };
+  window.__app = { S: S, show: show, views: { home: viewHome, add: viewAdd, brands: viewBrands, match: viewMatch, remote: viewRemote, settings: viewSettings, imp: viewImport, auto: viewAuto, scan: viewScan, net: viewNet }, label: label, canon: canon, brandsFor: brandsFor, cat: cat, DB: DB };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
