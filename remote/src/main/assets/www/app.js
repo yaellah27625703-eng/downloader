@@ -384,8 +384,12 @@
     ])]));
   }
   function li(icon, title, sub, right, onclick) {
+    var lead = null;
+    if (icon && icon.indexOf('art:') === 0) lead = h('span', { 'class': 'lead', html: ART.svg(icon.slice(4), 40) });
+    else if (icon && icon.indexOf('av:') === 0) lead = h('span', { 'class': 'lead', html: ART.avatar(icon.slice(3), 40) });
+    else if (icon) lead = h('div', { 'class': 'ico', html: ic(icon) });
     return h('button', { 'class': 'li', onclick: onclick }, [
-      icon ? h('div', { 'class': 'ico', html: ic(icon) }) : null,
+      lead,
       h('div', { 'class': 't', html: '<b>' + esc(title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') }),
       right != null ? h('span', { 'class': 'n', text: right }) : null,
       h('span', { 'class': 'go', html: ic('bk') })
@@ -410,7 +414,7 @@
     var list = S.remotes.slice().sort(function (a, b) { return (b.used || 0) - (a.used || 0); });
     if (!list.length) {
       main.appendChild(h('div', { 'class': 'empty' }, [
-        h('div', { 'class': 'big', html: ic('beam') }),
+        h('div', { 'class': 'hero-art', html: ART.svg('remote', 104) }),
         h('h2', { text: 'أضف أول جهاز' }),
         h('p', { 'class': 'note', text: 'اختر نوع الجهاز وعلامته، ثم جرّب الأزرار حتى يستجيب جهازك. تضم القاعدة المدمجة نحو 9 آلاف ريموت، وتعمل بلا إنترنت.' })
       ]));
@@ -420,7 +424,7 @@
       list.forEach(function (r) {
         var c = cat(r.cat);
         var card = h('button', { 'class': 'dev', onclick: function () { openRemote(r.id); } }, [
-          h('div', { 'class': 'ico', html: ic(r.kind === 'ac' || r.kind === 'acfile' ? 'ac' : c.ic) }),
+          h('div', { 'class': 'art', html: ART.svg(r.kind === 'ac' || r.kind === 'acfile' ? 'ac' : c.ic, 48) }),
           h('div', { style: 'min-width:0' }, [h('b', { text: r.name }), h('span', { text: devSub(r) })])
         ]);
         var pwb = quickPower(r);
@@ -488,11 +492,11 @@
     main.appendChild(res); main.appendChild(cats);
     var g = h('div', { 'class': 'cats mt' });
     CATS.forEach(function (c) {
-      g.appendChild(h('button', { 'class': 'cat', onclick: function () { show(viewBrands, { cat: c.k }); } }, [h('div', { 'class': 'ico', html: ic(c.ic) }), h('span', { text: c.ar })]));
+      g.appendChild(h('button', { 'class': 'cat', onclick: function () { show(viewBrands, { cat: c.k }); } }, [h('div', { 'class': 'art', html: ART.svg(c.ic, 58) }), h('span', { text: c.ar })]));
     });
     cats.appendChild(g);
     cats.appendChild(h('div', { 'class': 'sec', html: '<span>من ملف أو كود</span>' }));
-    cats.appendChild(h('div', { 'class': 'list' }, [li('file', 'استيراد ريموت', 'ملف ‎.ir‎ (Flipper) أو أكواد Pronto', null, function () { show(viewImport); })]));
+    cats.appendChild(h('div', { 'class': 'list' }, [li('art:file', 'استيراد ريموت', 'ملف ‎.ir‎ (Flipper) أو أكواد Pronto', null, function () { show(viewImport); })]));
     var timer = null;
     q.addEventListener('input', function () {
       clearTimeout(timer);
@@ -512,7 +516,7 @@
     brandHits.sort(function (x, y) { return (x.b.name.toLowerCase().indexOf(t) - y.b.name.toLowerCase().indexOf(t)) || (y.b.n - x.b.n); });
     var list = h('div', { 'class': 'list' });
     brandHits.slice(0, 30).forEach(function (x) {
-      list.appendChild(li(x.c.ic, niceBrand(x.b.name), x.c.ar, x.b.n + ' ريموت', function () { show(viewMatch, { cat: x.c.k, brand: x.b.name, files: x.b.files, conv: x.b.conv }); }));
+      list.appendChild(li('art:' + x.c.ic, niceBrand(x.b.name), x.c.ar, x.b.n + ' ريموت', function () { show(viewMatch, { cat: x.c.k, brand: x.b.name, files: x.b.files, conv: x.b.conv }); }));
     });
     if (brandHits.length) { res.appendChild(h('div', { 'class': 'sec', html: '<span>العلامات</span>' })); res.appendChild(list); }
     var mres = h('div'); res.appendChild(mres);
@@ -524,7 +528,7 @@
       var l2 = h('div', { 'class': 'list' });
       hits.forEach(function (x) {
         var where = fileCat(x[0]);
-        l2.appendChild(li(where.c.ic, x[2], where.c.ar, null, function () { show(viewMatch, { cat: where.c.k, brand: where.brand, files: [x[0]], conv: [], start: x[1], only: true }); }));
+        l2.appendChild(li('art:' + where.c.ic, x[2], where.c.ar, null, function () { show(viewMatch, { cat: where.c.k, brand: where.brand, files: [x[0]], conv: [], start: x[1], only: true }); }));
       });
       mres.appendChild(h('div', { 'class': 'sec', html: '<span>الموديلات</span>' })); mres.appendChild(l2);
     });
@@ -548,6 +552,8 @@
     var c = cat(args.cat);
     setBar(c.ar, 'اختر العلامة التجارية');
     var all = brandsFor(c);
+    var models = 0; all.forEach(function (b) { models += b.n; });
+    main.appendChild(h('div', { 'class': 'hero' }, [h('div', { html: ART.svg(c.ic, 58) }), h('div', { html: '<b>' + esc(c.ar) + '</b><span>' + all.length + ' علامة · ' + models + ' ريموت</span>' })]));
     var q = h('input', { type: 'search', placeholder: 'ابحث عن العلامة…', autocomplete: 'off' });
     main.appendChild(h('div', { 'class': 'search' }, [q, h('span', { html: ic('search') })]));
     var box = h('div'); main.appendChild(box);
@@ -562,13 +568,13 @@
         if (pops.length) {
           box.appendChild(h('div', { 'class': 'sec', html: '<span>الأكثر انتشارًا</span>' }));
           var ch = h('div', { 'class': 'chips' });
-          pops.forEach(function (b) { ch.appendChild(h('button', { 'class': 'chip', text: niceBrand(b.name), onclick: function () { go(b); } })); });
+          pops.forEach(function (b) { ch.appendChild(h('button', { 'class': 'chip bchip', html: ART.avatar(niceBrand(b.name), 24) + esc(niceBrand(b.name)), onclick: function () { go(b); } })); });
           box.appendChild(ch);
         }
       }
       if (c.k === 'ac' && !t) {
         box.appendChild(h('div', { 'class': 'sec', html: '<span>لا تعرف العلامة أو لم تجدها؟</span>' }));
-        box.appendChild(h('div', { 'class': 'list' }, [li('ac', 'مكيف آخر — جرّب الأنواع الشائعة', 'Gree · Midea · Coolix · LG — تحكم كامل بالحرارة', null, function () { show(viewMatch, { cat: 'ac', brand: '', files: [], conv: [] }); })]));
+        box.appendChild(h('div', { 'class': 'list' }, [li('art:ac', 'مكيف آخر — جرّب الأنواع الشائعة', 'Gree · Midea · Coolix · LG — تحكم كامل بالحرارة', null, function () { show(viewMatch, { cat: 'ac', brand: '', files: [], conv: [] }); })]));
       }
       box.appendChild(h('div', { 'class': 'sec', html: '<span>كل العلامات</span><span>' + shown.length + '</span>' }));
       var list = h('div', { 'class': 'list' }), last = '';
@@ -577,7 +583,7 @@
         var L = b.name.charAt(0).toUpperCase();
         if (!/[A-Z]/.test(L)) L = '#';
         if (!t && L !== last) { if (list.childNodes.length) { frag.appendChild(list); list = h('div', { 'class': 'list' }); } frag.appendChild(h('div', { 'class': 'letter', text: L })); last = L; }
-        list.appendChild(li(null, niceBrand(b.name), null, b.n + ' ريموت', function () { go(b); }));
+        list.appendChild(li('av:' + niceBrand(b.name), niceBrand(b.name), null, b.n + ' ريموت', function () { go(b); }));
         count++;
       });
       if (list.childNodes.length) frag.appendChild(list);
@@ -681,7 +687,7 @@
       var cd = cands[i];
       var pct = Math.round((i + 1) * 100 / cands.length);
       wrap.appendChild(h('div', { 'class': 'row', style: 'justify-content:space-between;align-items:center' }, [
-        h('b', { text: 'المحاولة ' + (i + 1) + ' من ' + cands.length }),
+        h('div', { 'class': 'row', style: 'align-items:center;gap:10px' }, [h('span', { html: ART.svg(c.ic, 34) }), h('b', { text: 'المحاولة ' + (i + 1) + ' من ' + cands.length })]),
         h('button', { 'class': 'pill', html: ic('menu') + 'القائمة', onclick: pickList })
       ]));
       wrap.appendChild(h('div', { 'class': 'prog', html: '<i style="width:' + pct + '%"></i>' }));
@@ -723,8 +729,8 @@
         openSheet('لم يستجب الجهاز؟', h('div', {}, [
           h('p', { 'class': 'note', text: 'جرّبنا كل الريموتات المتاحة لهذه العلامة. يمكنك:' }),
           h('div', { 'class': 'list mt' }, [
-            li('db', 'البحث في القاعدة الموسّعة', 'كل العلامات (أكثر من ألف علامة)', null, function () { closeSheet(); show(viewBrands, { cat: 'all' }); }),
-            li('file', 'استيراد ملف ريموت', '‎.ir‎ أو Pronto', null, function () { closeSheet(); show(viewImport); }),
+            li('art:db', 'البحث في القاعدة الموسّعة', 'كل العلامات (أكثر من ألف علامة)', null, function () { closeSheet(); show(viewBrands, { cat: 'all' }); }),
+            li('art:file', 'استيراد ملف ريموت', '‎.ir‎ أو Pronto', null, function () { closeSheet(); show(viewImport); }),
             li('swap', 'البدء من الأول', null, null, function () { closeSheet(); i = 0; tested = false; draw(); })
           ])
         ]));
@@ -742,7 +748,7 @@
       stopAuto();
       var l = h('div', { 'class': 'list' });
       cands.forEach(function (cd, k) {
-        l.appendChild(li(cd.type === 'engine' ? 'ac' : null, cd.type === 'engine' ? cd.label : cd.model, cd.type === 'engine' ? 'تحكم كامل بالحرارة والوضع' : cd.buttons.length + ' زر' + (cd.conv ? ' · القاعدة الموسّعة' : ''), String(k + 1), function () { closeSheet(); i = k; tested = false; draw(); }));
+        l.appendChild(li(cd.type === 'engine' ? 'art:ac' : null, cd.type === 'engine' ? cd.label : cd.model, cd.type === 'engine' ? 'تحكم كامل بالحرارة والوضع' : cd.buttons.length + ' زر' + (cd.conv ? ' · القاعدة الموسّعة' : ''), String(k + 1), function () { closeSheet(); i = k; tested = false; draw(); }));
       });
       openSheet('كل المحاولات', l);
     }
@@ -1008,7 +1014,7 @@
     }
     function pickRemote() {
       var l = h('div', { 'class': 'list' });
-      S.remotes.forEach(function (r) { l.appendChild(li(cat(r.cat).ic, r.name, niceBrand(r.brand), null, function () { pickKey(r); })); });
+      S.remotes.forEach(function (r) { l.appendChild(li('art:' + (r.kind === 'ac' || r.kind === 'acfile' ? 'ac' : cat(r.cat).ic), r.name, niceBrand(r.brand), null, function () { pickKey(r); })); });
       l.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', text: 'رجوع', onclick: draw }));
       openSheet('اختر الجهاز', l);
     }

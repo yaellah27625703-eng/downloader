@@ -187,3 +187,18 @@ html.light .acs.heat{background:linear-gradient(160deg,#ffe6d6,#fff3ea);color:#3
 .stepi{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line)}
 .stepi::before{counter-increment:s;content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--s3);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none}
 .stepi .t{flex:1}
+
+/* illustrations */
+.ill{display:block;flex:none;border-radius:28%}
+.cat .art .ill,.dev .art .ill,.hero .ill,.hero-art .ill{box-shadow:0 8px 18px -8px rgba(0,0,0,.55)}
+html.light .cat .art .ill,html.light .dev .art .ill,html.light .hero .ill,html.light .hero-art .ill{box-shadow:0 8px 16px -8px rgba(40,40,90,.35)}
+.cat{padding:14px 6px 12px;gap:9px}
+.cat .art{height:58px}
+.dev .art{height:48px}
+.hero-art{width:104px;margin:0 auto 18px}
+.hero{display:flex;align-items:center;gap:14px;background:var(--s1);border-radius:var(--r);padding:12px 14px;margin:2px 0 12px}
+.hero b{display:block;font-size:17px}
+.hero span{display:block;font-size:12.5px;color:var(--tx2)}
+.li .lead{flex:none;display:flex}
+.av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;color:#fff;font-weight:800;flex:none;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.18)}
+.bchip{padding:6px 14px 6px 8px}
