@@ -90,8 +90,40 @@
     dots: '<circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/>',
     save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7M8 21v-7h8v7"/>',
     swap: '<path d="M7 7h13l-3-3M17 17H4l3 3"/>',
-    phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>'
+    phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    leaf: '<path d="M5 19c0-8 5-13 15-14 0 10-5 15-13 15"/><path d="M5 19c3-4 6-6 9-8"/>',
+    thermo: '<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
+    speaker: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+    loop: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
+    vibrate: '<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4 8v8M20 8v8"/>',
+    palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-1-.8-1.4-.8-2.3 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.8 17 3 12 3z"/><path d="M7.5 11h.01M10 7h.01M15 7h.01"/>',
+    spark: '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/>',
+    hash: '<path d="M5 9h14M5 15h14M10 4l-2 16M16 4l-2 16"/>',
+    restore: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'
   };
+  var PAL = {
+    red: ['#FF7B7F', '#E8383E'], green: ['#3FDDA4', '#0B9A6A'], purple: ['#B39BFF', '#7046E8'], indigo: ['#8E97FF', '#4B47DD'],
+    amber: ['#FFCB47', '#DB8A06'], cyan: ['#3ED3F0', '#0A8FB5'], yellow: ['#FFD84D', '#E2A000'], orange: ['#FF9A4D', '#E2372C'],
+    blue: ['#5B9BFF', '#2756D6'], teal: ['#3FE0C9', '#0B9488'], violet: ['#9C8CFF', '#5A45E2'], rose: ['#FF7EBE', '#D42A7E'],
+    sky: ['#7FD8FF', '#1588CF'], slate: ['#8796AE', '#3C4A61']
+  };
+  /* small gradient tile with a white glyph, number or colour swatch */
+  function tile(glyph, size, pal, opt) {
+    opt = opt || {};
+    var c = PAL[pal] || PAL.slate, id = 'tg_' + pal;
+    var inner = opt.text != null ? '<text x="12" y="16.3" text-anchor="middle" font-size="' + (String(opt.text).length > 2 ? 8 : 11) + '" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">' + esc(opt.text) + '</text>'
+      : '<g transform="translate(5 5) scale(.5833)" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' + (P[glyph] || P.spark) + '</g>';
+    var bg = opt.swatch ? '<rect width="24" height="24" rx="7.5" fill="' + opt.swatch + '"/><rect x="1" y="1" width="22" height="22" rx="6.5" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.4"/>'
+      : '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset="1" stop-color="' + c[1] + '"/></linearGradient></defs><rect width="24" height="24" rx="7.5" fill="url(#' + id + ')"/><path d="M0 7.5A7.5 7.5 0 0 1 7.5 0h9A7.5 7.5 0 0 1 24 7.5V9C17 11 7 11 0 8z" fill="#fff" opacity=".13"/>';
+    return '<svg class="tile" viewBox="0 0 24 24" style="width:' + size + 'px;height:' + size + 'px" aria-hidden="true">' + bg + (opt.swatch ? '' : inner) + '</svg>';
+  }
+  function hexA(hex, a) { var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
+  /* coloured glyph on a soft tinted disc, for remote keys */
+  function gl(glyph, pal) { var c = (PAL[pal] || PAL.slate)[0]; return '<span class="gl" style="color:' + c + ';background:' + hexA(c, .17) + '">' + ic(glyph) + '</span>'; }
   function ic(name, cls) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"' + (cls ? ' class="' + cls + '"' : '') + '>' + (P[name] || P.misc) + '</svg>'; }
 
   /* ---------------- state ---------------- */
@@ -109,16 +141,16 @@
   /* ---------------- categories ---------------- */
   var RECEIVERS = ['STARSAT', 'GEANT', 'TIGER', 'STRONG', 'HUMAX', 'QMAX', 'SUPERMAX', 'TELESYSTEM', 'STARMAX', 'FERGUSON', 'TECHNISAT', 'DREAMBOX', 'VU+', 'ECHOSTAR', 'TOPFIELD', 'EDISION', 'OCTAGON', 'HOMECAST', 'DIGIQUEST', 'SKYMASTER', 'FREESKY', 'DISH NETWORK', 'DISH', 'SKY', 'COOLSAT', 'COOL SAT', 'DUOSAT', 'GOLDEN INTERSTAR', 'GOLDEN MEDIA', 'CANALSAT', 'TELESTAR', 'STARMAX', 'MAXX', 'GLOBALSAT'];
   var CATS = [
-    { k: 'tv', ar: 'تلفاز', ic: 'tv', kind: 'tv', cats: ['TVs', 'Monitors', 'Touchscreen_Displays'], conv: 'same', pop: ['Samsung', 'LG', 'TCL', 'Hisense', 'Sony', 'Haier', 'Xiaomi', 'Toshiba', 'Philips', 'Panasonic', 'Sharp', 'Hitachi', 'JVC', 'Akai', 'Daewoo', 'Thomson', 'Grundig', 'Telefunken', 'Strong'] },
-    { k: 'ac', ar: 'مكيف', ic: 'ac', kind: 'ac', cats: ['ACs'], conv: 'same', extraConv: ['ZAMIL'], pop: ['GREE', 'Midea', 'LG', 'Samsung', 'TCL', 'Haier', 'Hisense', 'Carrier', 'Daikin', 'Toshiba', 'Panasonic', 'Sharp', 'Mitsubishi', 'Fujitsu', 'Beko', 'York', 'ZAMIL', 'Electrolux', 'Chigo', 'Tosot', 'Sinclair', 'Hitachi', 'Airwell'] },
+    { k: 'tv', ar: 'تلفاز', ic: 'tv', kind: 'tv', cats: ['TVs', 'Monitors', 'Touchscreen_Displays', 'SmartIR_TV'], conv: 'same', pop: ['Samsung', 'LG', 'TCL', 'Hisense', 'Sony', 'Haier', 'Xiaomi', 'Toshiba', 'Philips', 'Panasonic', 'Sharp', 'Hitachi', 'JVC', 'Akai', 'Daewoo', 'Thomson', 'Grundig', 'Telefunken', 'Strong'] },
+    { k: 'ac', ar: 'مكيف', ic: 'ac', kind: 'ac', cats: ['ACs'], conv: 'same', extraConv: ['ZAMIL'], pop: ['GREE', 'Midea', 'LG', 'Samsung', 'TCL', 'Haier', 'Hisense', 'Carrier', 'Tornado', 'Unionaire', 'Daikin', 'Toshiba', 'Panasonic', 'Sharp', 'Mitsubishi Electric', 'Fujitsu', 'Hitachi', 'AUX', 'Chigo', 'Kelvinator', 'Electra', 'Beko', 'York', 'ZAMIL', 'Electrolux', 'Hyundai', 'Whirlpool', 'Tosot', 'Sinclair', 'Airwell'] },
     { k: 'rcv', ar: 'رسيفر', ic: 'rcv', kind: 'tv', cats: ['Cable_Boxes', 'DVB-T', 'TV_Tuner'], extraConv: RECEIVERS, pop: ['STARSAT', 'GEANT', 'TIGER', 'STRONG', 'HUMAX', 'TELESYSTEM', 'TECHNISAT', 'QMAX', 'SUPERMAX', 'STARMAX'] },
     { k: 'box', ar: 'تي في بوكس', ic: 'box', kind: 'tv', cats: ['Streaming_Devices', 'Multimedia'], pop: ['Xiaomi', 'Android', 'Amazon', 'Apple', 'Roku', 'Nvidia'] },
-    { k: 'fan', ar: 'مروحة', ic: 'fan', kind: 'generic', cats: ['Fans'], pop: ['Dyson', 'Xiaomi', 'Honeywell', 'Rowenta', 'Tefal', 'Lasko', 'Midea'] },
+    { k: 'fan', ar: 'مروحة', ic: 'fan', kind: 'generic', cats: ['Fans', 'SmartIR_Fans'], pop: ['Dyson', 'Xiaomi', 'Honeywell', 'Rowenta', 'Tefal', 'Lasko', 'Midea'] },
     { k: 'proj', ar: 'بروجكتور', ic: 'proj', kind: 'tv', cats: ['Projectors'], conv: 'same', pop: ['Epson', 'BenQ', 'Optoma', 'ViewSonic', 'Acer', 'Sony', 'NEC', 'Panasonic', 'Xiaomi'] },
-    { k: 'sound', ar: 'ساوندبار ومكبر صوت', ic: 'sound', kind: 'tv', cats: ['SoundBars', 'Speakers'], pop: ['Samsung', 'LG', 'Sony', 'JBL', 'Bose', 'Xiaomi', 'TCL', 'Philips', 'Hisense'] },
+    { k: 'sound', ar: 'ساوندبار ومكبر صوت', ic: 'sound', kind: 'tv', cats: ['SoundBars', 'Speakers', 'SmartIR_Audio'], pop: ['Samsung', 'LG', 'Sony', 'JBL', 'Bose', 'Xiaomi', 'TCL', 'Philips', 'Hisense'] },
     { k: 'amp', ar: 'أمبليفاير ومسرح منزلي', ic: 'amp', kind: 'tv', cats: ['Audio_and_Video_Receivers', 'CD_Players', 'MiniDisc'], conv: 'same', pop: ['Sony', 'Yamaha', 'Denon', 'Onkyo', 'Pioneer', 'Samsung', 'LG', 'Philips'] },
     { k: 'disc', ar: 'DVD وبلوراي', ic: 'disc', kind: 'tv', cats: ['DVD_Players', 'Blu-Ray', 'VCR', 'Laserdisc'], conv: 'same', pop: ['Samsung', 'LG', 'Sony', 'Philips', 'Panasonic', 'Toshiba'] },
-    { k: 'light', ar: 'إضاءة LED', ic: 'light', kind: 'generic', cats: ['LED_Lighting'], pop: [] },
+    { k: 'light', ar: 'إضاءة LED', ic: 'light', kind: 'generic', cats: ['LED_Lighting', 'SmartIR_Light'], pop: [] },
     { k: 'heat', ar: 'مدفأة وسخان', ic: 'heat', kind: 'generic', cats: ['Heaters', 'Fireplaces'], pop: [] },
     { k: 'air', ar: 'منقي ومرطب هواء', ic: 'air', kind: 'generic', cats: ['Air_Purifiers', 'Humidifiers', 'Dust_Collectors'], pop: [] },
     { k: 'cam', ar: 'كاميرا', ic: 'cam', kind: 'generic', cats: ['Cameras', 'CCTV'], pop: [] },
@@ -144,6 +176,11 @@
     if (DB.index) return Promise.resolve(DB.index);
     return json('db/index.json').then(function (x) { DB.index = x; return x; });
   }
+  DB.tabs = {};
+  function acTable(key) {
+    if (DB.tabs[key]) return Promise.resolve(DB.tabs[key]);
+    return json('db/ac/' + key + '.json').then(function (x) { DB.tabs[key] = x; return x; });
+  }
   function brandFile(id) {
     if (DB.files[id]) return Promise.resolve(DB.files[id]);
     return json('db/b/' + id + '.json').then(function (x) { DB.files[id] = x; return x; });
@@ -159,6 +196,11 @@
     c.cats.forEach(function (cn) { (idx.cats[cn] || []).forEach(function (r) { add(r[0], r[1], r[2], false); }); });
     var convBy = {};
     idx.conv.forEach(function (r) { convBy[r[0].toLowerCase()] = r; });
+    if (c.k === 'ac') (idx.actab || []).forEach(function (r) {
+      var key = r[0].toLowerCase(), b = map[key];
+      if (!b) { b = map[key] = { name: r[0], files: [], conv: [], n: 0 }; out.push(b); }
+      b.tabs = (b.tabs || []).concat(r[1]); b.n += r[1].length;
+    });
     if (c.conv === 'all') idx.conv.forEach(function (r) { add(r[0], r[1], r[2], true); });
     else {
       if (c.conv === 'same') out.slice().forEach(function (b) { var r = convBy[b.name.toLowerCase()]; if (r) { b.conv.push(r[1]); b.n += r[2]; } });
@@ -201,7 +243,7 @@
     ['last', /^(last|recall|prev ?ch|pre ?ch|flashback|q ?view)$/]
   ];
   for (var dg = 0; dg <= 9; dg++) CANON.push(['d' + dg, new RegExp('^(' + dg + '|num ?' + dg + '|key ?' + dg + '|digit ?' + dg + '|btn ?' + dg + '|n' + dg + ')$')]);
-  function norm(n) { return String(n).toLowerCase().replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function norm(n) { return String(n).toLowerCase().replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim(); }
   function canon(name) {
     var n = norm(name);
     for (var i = 0; i < CANON.length; i++) if (CANON[i][1].test(n)) return CANON[i][0];
@@ -248,6 +290,34 @@
     });
     out = out.filter(function (w, i) { return i === 0 || w !== out[i - 1]; });
     return all && out.length ? out.join(' ') : name;
+  }
+  var COLORS = { red: '#E5484D', green: '#30A46C', blue: '#3E63DD', yellow: '#F5D90A', white: '#F1F3F5', orange: '#F76808', purple: '#8E4EC6', pink: '#E93D82', cyan: '#05A2C2', violet: '#6E56CF', warm: '#FFB86B', cold: '#9AD8FF' };
+  var KEYART = [
+    [/^(off|power ?off|turn ?off|pwr ?off)$/, 'power', 'red'], [/^(on|power ?on|turn ?on|pwr ?on)$/, 'power', 'green'],
+    [/power|pwr|on ?\/? ?off|standby|stby/, 'power', 'red'],
+    [/timer|delay|clock|hour|\bhr\b/, 'clock', 'purple'], [/sleep|night/, 'moon', 'indigo'], [/eco|energy|saver|save/, 'leaf', 'green'],
+    [/turbo|boost|powerful|jet|rapid|strong/, 'bolt', 'amber'], [/swing|osc|rotat|louver|direction|vane|flap|sweep/, 'swing', 'cyan'],
+    [/bright|dimmer|\bdim\b/, 'sun', 'yellow'], [/light|led|lamp|disp(lay)?\b|led/, 'light', 'yellow'],
+    [/temp|°|\bdeg|thermo/, 'thermo', 'orange'], [/heat|warm/, 'heat', 'orange'], [/cool|cold|ice|snow/, 'cool', 'blue'],
+    [/dry|dehum|humid|mist|\bdh\b/, 'drop', 'teal'], [/speed|\bfan\b|wind|breeze|\bair\b|blow/, 'fan', 'green'],
+    [/mode|function|program|prog|auto/, 'spark', 'violet'], [/mute/, 'mute', 'rose'], [/vol/, 'speaker', 'blue'],
+    [/\bch\b|channel|chan|page|prog/, 'list', 'indigo'], [/input|source|hdmi|\bav\b|usb|aux|tv\/?video/, 'input', 'sky'],
+    [/menu|setting|setup|option|tools/, 'menu', 'violet'], [/\bok\b|enter|select|confirm/, 'check', 'violet'],
+    [/back|return|exit|esc|cancel/, 'back', 'amber'], [/home|smart/, 'home', 'green'], [/info|guide|epg/, 'info', 'cyan'],
+    [/play|pause/, 'pp', 'slate'], [/stop/, 'stop', 'slate'], [/rec(ord)?\b/, 'rec', 'red'], [/\bff\b|forward|fwd|>>/, 'ff', 'slate'],
+    [/rew|rewind|<</, 'rew', 'slate'], [/next|skip/, 'next', 'slate'], [/prev/, 'prev', 'slate'],
+    [/fav|star/, 'star', 'amber'], [/netflix|youtube|prime|disney|hulu|app/, 'play', 'red']
+  ];
+  function keyArt(name, size) {
+    var n = norm(name);
+    if (/^\d{1,3}$/.test(n)) return tile(null, size, 'slate', { text: n });
+    var cm = n.replace(/^colou?r ?/, '');
+    if (COLORS[cm]) return tile(null, size, null, { swatch: COLORS[cm] });
+    if (/(^|\s)(up|\+|plus|increase|inc)$/.test(n) || /\+$/.test(n)) { for (var i = 0; i < KEYART.length; i++) if (KEYART[i][0].test(n)) return tile('plus', size, KEYART[i][2]); return tile('plus', size, 'slate'); }
+    if (/(^|\s)(down|dn|-|minus|decrease|dec)$/.test(n) || /-$/.test(n)) { for (var j = 0; j < KEYART.length; j++) if (KEYART[j][0].test(n)) return tile('minus', size, KEYART[j][2]); return tile('minus', size, 'slate'); }
+    for (var k = 0; k < KEYART.length; k++) if (KEYART[k][0].test(n)) return tile(KEYART[k][1], size, KEYART[k][2]);
+    var L = n.replace(/[^a-z0-9\u0600-\u06ff]/g, '').charAt(0).toUpperCase();
+    return tile(null, size, 'slate', { text: L || '•' });
   }
   function findBtn(buttons, keys) {
     for (var k = 0; k < keys.length; k++) for (var i = 0; i < buttons.length; i++) if (canon(buttons[i][0]) === keys[k]) return buttons[i];
@@ -387,6 +457,7 @@
     var lead = null;
     if (icon && icon.indexOf('art:') === 0) lead = h('span', { 'class': 'lead', html: ART.svg(icon.slice(4), 40) });
     else if (icon && icon.indexOf('av:') === 0) lead = h('span', { 'class': 'lead', html: ART.avatar(icon.slice(3), 40) });
+    else if (icon && icon.indexOf('tile:') === 0) { var tp = icon.split(':'); lead = h('span', { 'class': 'lead', html: tile(tp[1], 38, tp[2]) }); }
     else if (icon) lead = h('div', { 'class': 'ico', html: ic(icon) });
     return h('button', { 'class': 'li', onclick: onclick }, [
       lead,
@@ -443,7 +514,7 @@
       main.appendChild(h('div', { 'class': 'sec', html: '<span>أوامر سريعة</span><span class="small">زر واحد لعدة أجهزة</span>' }));
       var chips = h('div', { 'class': 'chips' });
       S.macros.forEach(function (m) {
-        var ch = h('button', { 'class': 'chip', html: ic('bolt') + esc(m.name) });
+        var ch = h('button', { 'class': 'chip tchip', html: tile('bolt', 24, 'amber') + esc(m.name) });
         ch.addEventListener('click', function () { runMacro(m); });
         ch.addEventListener('contextmenu', function (e) { e.preventDefault(); macroMenu(m); });
         var t = null;
@@ -458,7 +529,7 @@
   }
   function quickPower(r) {
     var send = null;
-    if (r.kind === 'ac') send = function () { var st = r.ac.state; st.power = !st.power; st.fresh = st.power; acSend(r); st.fresh = false; save(); toast(st.power ? 'تشغيل ' + r.name : 'إيقاف ' + r.name); };
+    if (r.kind === 'ac') send = function () { var on = !(r.ac.state && r.ac.state.power); acPower(r, on).then(function () { toast((on ? 'تشغيل ' : 'إيقاف ') + r.name); }); };
     else { var b = powerBtn(r.buttons || [], r.kind === 'acfile'); if (b) send = function () { sendCode(b[1]); touch(r); }; }
     if (!send) return null;
     var el = h('span', { 'class': 'pw', html: ic('power'), role: 'button', 'aria-label': 'تشغيل/إيقاف' });
@@ -468,9 +539,9 @@
   function touch(r) { r.used = Date.now(); save(); }
   function remoteMenu(r) {
     var body = h('div', { 'class': 'list' }, [
-      li('edit', 'إعادة التسمية', null, null, function () { closeSheet(); setTimeout(function () { ask('اسم الجهاز', r.name, 'حفظ', function (v) { r.name = v; save(); render(stack[stack.length - 1]); }); }, 260); }),
-      r.src && r.src.files ? li('swap', 'تجربة موديل آخر من نفس العلامة', null, null, function () { closeSheet(); show(viewMatch, { cat: r.cat, brand: r.src.brand, files: r.src.files, conv: r.src.conv, replace: r.id }); }) : null,
-      li('trash', 'حذف الجهاز', null, null, function () {
+      li('tile:edit:blue', 'إعادة التسمية', null, null, function () { closeSheet(); setTimeout(function () { ask('اسم الجهاز', r.name, 'حفظ', function (v) { r.name = v; save(); render(stack[stack.length - 1]); }); }, 260); }),
+      r.src && (r.src.files || r.src.tabs) ? li('tile:swap:violet', 'تجربة موديل آخر من نفس العلامة', null, null, function () { closeSheet(); show(viewMatch, { cat: r.cat, brand: r.src.brand, files: r.src.files, conv: r.src.conv, tabs: r.src.tabs, replace: r.id }); }) : null,
+      li('tile:trash:red', 'حذف الجهاز', null, null, function () {
         closeSheet(); setTimeout(function () {
           confirmBox('حذف «' + r.name + '»؟', 'سيُحذف هذا الريموت من التطبيق. يمكنك إضافته مرة أخرى في أي وقت.', 'حذف', function () {
             S.remotes = S.remotes.filter(function (x) { return x.id !== r.id; });
@@ -516,7 +587,7 @@
     brandHits.sort(function (x, y) { return (x.b.name.toLowerCase().indexOf(t) - y.b.name.toLowerCase().indexOf(t)) || (y.b.n - x.b.n); });
     var list = h('div', { 'class': 'list' });
     brandHits.slice(0, 30).forEach(function (x) {
-      list.appendChild(li('art:' + x.c.ic, niceBrand(x.b.name), x.c.ar, x.b.n + ' ريموت', function () { show(viewMatch, { cat: x.c.k, brand: x.b.name, files: x.b.files, conv: x.b.conv }); }));
+      list.appendChild(li('art:' + x.c.ic, niceBrand(x.b.name), x.c.ar, x.b.n + ' ريموت', function () { show(viewMatch, { cat: x.c.k, brand: x.b.name, files: x.b.files, conv: x.b.conv, tabs: x.b.tabs }); }));
     });
     if (brandHits.length) { res.appendChild(h('div', { 'class': 'sec', html: '<span>العلامات</span>' })); res.appendChild(list); }
     var mres = h('div'); res.appendChild(mres);
@@ -557,7 +628,7 @@
     var q = h('input', { type: 'search', placeholder: 'ابحث عن العلامة…', autocomplete: 'off' });
     main.appendChild(h('div', { 'class': 'search' }, [q, h('span', { html: ic('search') })]));
     var box = h('div'); main.appendChild(box);
-    function go(b) { show(viewMatch, { cat: c.k, brand: b.name, files: b.files, conv: b.conv }); }
+    function go(b) { show(viewMatch, { cat: c.k, brand: b.name, files: b.files, conv: b.conv, tabs: b.tabs }); }
     function draw() {
       box.innerHTML = '';
       var t = q.value.trim().toLowerCase();
@@ -615,7 +686,7 @@
   }
   function acDefaultState() { return { power: true, mode: 'cool', temp: 24, fan: 'auto', swing: false, light: true, turbo: false }; }
 
-  var TESTKEYS = { tv: [['power', 'تشغيل', 'power'], ['vol_up', 'رفع الصوت', 'plus'], ['mute', 'كتم', 'mute'], ['ch_up', 'قناة +', 'up']], generic: [['power', 'تشغيل', 'power']] };
+  var TESTKEYS = { tv: [['power', 'تشغيل', 'power', 'red'], ['vol_up', 'رفع الصوت', 'speaker', 'blue'], ['mute', 'كتم', 'mute', 'rose'], ['ch_up', 'قناة +', 'list', 'violet']], generic: [['power', 'تشغيل', 'power', 'red']] };
 
   function viewMatch(args, entry) {
     var c = cat(args.cat);
@@ -650,7 +721,8 @@
       var engines = cands.filter(function (x) { return x.type === 'engine'; }), models = cands.filter(function (x) { return x.type === 'model'; });
       models.forEach(function (m, k) { m.order = k; });
       models.sort(function (a, b) { return (a.conv - b.conv) || (b.alts.length - a.alts.length) || (a.order - b.order); });
-      cands = engines.concat(models);
+      var tabs = args.only ? [] : (args.tabs || []).map(function (t) { return { type: 'tab', key: t[0], model: t[1] || 'Unknown', label: (t[1] && t[1] !== 'Unknown' ? t[1] : niceBrand(args.brand)) }; });
+      cands = engines.concat(tabs, models);
       if (isAc && !args.only) eng.tail.forEach(function (e) { cands.push({ type: 'engine', e: e, label: e.label, generic: true }); });
       if (!cands.length) { wrap.innerHTML = ''; wrap.appendChild(h('p', { 'class': 'note mt2', text: 'لا توجد ريموتات قابلة للإرسال لهذه العلامة. جرّب القاعدة الموسّعة أو استيراد ملف.' })); return; }
       wizard(wrap, c, args, cands, entry);
@@ -675,12 +747,18 @@
     entry.leave = function () { stopAuto(); };
     function testSig(cd) {
       if (cd.type === 'engine') { var st0 = acDefaultState(); st0.fresh = true; return IR.acSignal(cd.e.engine, cd.e.variant, st0); }
+      if (cd.type === 'tab') return acTable(cd.key).then(function (T) { return IR.tabSignal(T, tabState(T)); });
       var b = null;
       if (key !== 'power') b = findBtn(cd.buttons, [key]);
       if (!b) b = powerBtn(cd.buttons, isAc);
       return b ? IR.signal(b[1]) : null;
     }
-    function fire() { var cd = cands[i]; var s = testSig(cd); if (s) transmit(s); tested = true; draw(); }
+    function fire() {
+      var cd = cands[i], s = testSig(cd);
+      if (s && s.then) s.then(function (x) { if (x) transmit(x); else toast('لا يوجد كود تشغيل في هذا الجدول'); }).catch(function () { toast('تعذّر تحميل الجدول'); });
+      else if (s) transmit(s);
+      tested = true; draw();
+    }
     function stopAuto() { if (auto) { clearInterval(auto); auto = null; } }
     function draw() {
       wrap.innerHTML = '';
@@ -691,10 +769,10 @@
         h('button', { 'class': 'pill', html: ic('menu') + 'القائمة', onclick: pickList })
       ]));
       wrap.appendChild(h('div', { 'class': 'prog', html: '<i style="width:' + pct + '%"></i>' }));
-      wrap.appendChild(h('div', { 'class': 'model', text: cd.type === 'engine' ? cd.label : cd.model + (cd.alts.length ? '  (+' + cd.alts.length + ')' : '') + (cd.conv ? ' · القاعدة الموسّعة' : '') }));
+      wrap.appendChild(h('div', { 'class': 'model', text: cd.type === 'engine' ? cd.label : cd.type === 'tab' ? 'تحكم كامل · ' + cd.label : cd.model + (cd.alts.length ? '  (+' + cd.alts.length + ')' : '') + (cd.conv ? ' · القاعدة الموسّعة' : '') }));
       if (keys.length > 1 && !auto) {
         var ch = h('div', { 'class': 'chips mt', style: 'justify-content:center' });
-        keys.forEach(function (k) { ch.appendChild(h('button', { 'class': 'chip' + (k[0] === key ? ' on' : ''), html: ic(k[2]) + k[1], onclick: function () { key = k[0]; tested = false; draw(); } })); });
+        keys.forEach(function (k) { ch.appendChild(h('button', { 'class': 'chip tchip' + (k[0] === key ? ' on' : ''), html: tile(k[2], 24, k[3]) + k[1], onclick: function () { key = k[0]; tested = false; draw(); } })); });
         wrap.appendChild(ch);
       }
       var kinfo = keys.filter(function (k) { return k[0] === key; })[0] || keys[0];
@@ -731,7 +809,7 @@
           h('div', { 'class': 'list mt' }, [
             li('art:db', 'البحث في القاعدة الموسّعة', 'كل العلامات (أكثر من ألف علامة)', null, function () { closeSheet(); show(viewBrands, { cat: 'all' }); }),
             li('art:file', 'استيراد ملف ريموت', '‎.ir‎ أو Pronto', null, function () { closeSheet(); show(viewImport); }),
-            li('swap', 'البدء من الأول', null, null, function () { closeSheet(); i = 0; tested = false; draw(); })
+            li('tile:restore:violet', 'البدء من الأول', null, null, function () { closeSheet(); i = 0; tested = false; draw(); })
           ])
         ]));
       }
@@ -748,7 +826,8 @@
       stopAuto();
       var l = h('div', { 'class': 'list' });
       cands.forEach(function (cd, k) {
-        l.appendChild(li(cd.type === 'engine' ? 'art:ac' : null, cd.type === 'engine' ? cd.label : cd.model, cd.type === 'engine' ? 'تحكم كامل بالحرارة والوضع' : cd.buttons.length + ' زر' + (cd.conv ? ' · القاعدة الموسّعة' : ''), String(k + 1), function () { closeSheet(); i = k; tested = false; draw(); }));
+        var full = cd.type === 'engine' || cd.type === 'tab';
+        l.appendChild(li(full ? 'art:ac' : null, cd.type === 'engine' ? cd.label : cd.type === 'tab' ? cd.label : cd.model, full ? 'تحكم كامل بالحرارة والوضع والمروحة' : cd.buttons.length + ' زر' + (cd.conv ? ' · القاعدة الموسّعة' : ''), String(k + 1), function () { closeSheet(); i = k; tested = false; draw(); }));
       });
       openSheet('كل المحاولات', l);
     }
@@ -765,10 +844,14 @@
           r.kind = 'ac'; r.model = cd.e.engine === 'lg' ? 'LG ' + cd.e.variant : IR.AC[cd.e.engine].name;
           r.ac = { engine: cd.e.engine, variant: cd.e.variant, state: acDefaultState() };
           delete r.buttons;
+        } else if (cd.type === 'tab') {
+          r.kind = 'ac'; r.model = cd.model && cd.model !== 'Unknown' ? cd.model.split(',')[0] : 'تحكم كامل';
+          r.ac = { tab: cd.key, state: null };
+          delete r.buttons;
         } else {
           r.kind = isAc ? 'acfile' : c.kind; r.model = cd.model; r.buttons = cd.buttons; delete r.ac;
         }
-        r.src = args.files && (args.files.length || (args.conv && args.conv.length)) ? { brand: args.brand, files: args.files, conv: args.conv } : null;
+        r.src = (args.files && args.files.length) || (args.conv && args.conv.length) || (args.tabs && args.tabs.length) ? { brand: args.brand, files: args.files || [], conv: args.conv || [], tabs: args.tabs || [] } : null;
         save();
         while (stack.length > 1) { var e = stack.pop(); if (e.leave) e.leave(); }
         show(viewRemote, { id: r.id });
@@ -806,16 +889,17 @@
     var pw = map.power || map.power_on || map.power_off;
     var m2 = {}; for (var x in map) m2[x] = map[x]; m2.power = pw;
     rc.appendChild(h('div', { 'class': 'r3' }, [
-      key(m2, 'mute', 'round', ic('mute')),
-      key(m2, 'input', 'round', ic('input') + '<small>المصدر</small>'),
+      key(m2, 'mute', 'round', gl('mute', 'rose')),
+      key(m2, 'input', 'round', gl('input', 'sky')),
       key(m2, 'power', 'round pw', ic('power'))
     ]));
     function rock(up, dn, lab) {
       var el = h('div', { 'class': 'rock' });
-      var bu = h('button', { 'class': map[up] ? '' : 'off', text: '+', 'aria-label': AR[up] }), bd = h('button', { 'class': map[dn] ? '' : 'off', text: '−', 'aria-label': AR[dn] });
+      var pal = lab === 'VOL' ? 'blue' : 'violet', col = PAL[pal][0];
+      var bu = h('button', { 'class': map[up] ? '' : 'off', html: '<span style="color:' + col + '">' + ic('plus') + '</span>', 'aria-label': AR[up] }), bd = h('button', { 'class': map[dn] ? '' : 'off', html: '<span style="color:' + col + '">' + ic('minus') + '</span>', 'aria-label': AR[dn] });
       if (map[up]) press(bu, function () { sendBtn(map[up]); }, true);
       if (map[dn]) press(bd, function () { sendBtn(map[dn]); }, true);
-      el.appendChild(bu); el.appendChild(h('span', { text: lab })); el.appendChild(bd);
+      el.appendChild(bu); el.appendChild(h('span', { 'class': 'rl', html: gl(lab === 'VOL' ? 'speaker' : 'list', pal) + '<b>' + lab + '</b>' })); el.appendChild(bd);
       return el;
     }
     var dp = h('div', { 'class': 'dpad' });
@@ -829,9 +913,9 @@
     dp.appendChild(okb);
     rc.appendChild(h('div', { 'class': 'mid' }, [rock('vol_up', 'vol_dn', 'VOL'), dp, rock('ch_up', 'ch_dn', 'CH')]));
     rc.appendChild(h('div', { 'class': 'r3' }, [
-      key(map, 'back', '', ic('back') + '<small>رجوع</small>'),
-      key(map, 'home', '', ic('home') + '<small>الرئيسية</small>'),
-      key(map, 'menu', '', ic('menu') + '<small>القائمة</small>')
+      key(map, 'back', '', gl('back', 'amber') + '<small>رجوع</small>'),
+      key(map, 'home', '', gl('home', 'green') + '<small>الرئيسية</small>'),
+      key(map, 'menu', '', gl('menu', 'violet') + '<small>القائمة</small>')
     ]));
     var hasMedia = map.play || map.pause || map.playpause || map.stop || map.ff || map.rew;
     if (hasMedia) {
@@ -854,9 +938,9 @@
       if (t === 'num') {
         var pad = h('div', { 'class': 'pad' });
         [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) { pad.appendChild(key(map, 'd' + n, '', String(n))); });
-        pad.appendChild(key(map, 'last', '', ic('swap') + '<small>السابقة</small>'));
+        pad.appendChild(key(map, 'last', '', gl('swap', 'amber')));
         pad.appendChild(key(map, 'd0', '', '0'));
-        pad.appendChild(key(map, 'info', '', ic('info') + '<small>معلومات</small>'));
+        pad.appendChild(key(map, 'info', '', gl('info', 'cyan')));
         panel.appendChild(pad);
       } else {
         if (hasColors) {
@@ -884,7 +968,7 @@
   }
   function gridKey(b) {
     var lab = label(b[0]);
-    var el = h('button', { 'class': 'k', html: esc(lab) + (lab !== b[0] ? '<small>' + esc(b[0]) + '</small>' : '') });
+    var el = h('button', { 'class': 'k art', html: keyArt(b[0], 30) + '<span class="kl">' + esc(lab) + '</span>' + (lab !== b[0] ? '<small>' + esc(b[0]) + '</small>' : '') });
     press(el, function () { sendBtn(b); }, isRepeat(b[0]));
     return el;
   }
@@ -906,54 +990,122 @@
     if (vu || vd) useVolumeKeys({ vol_up: function () { sendBtn(vu); }, vol_dn: function () { sendBtn(vd); } });
   }
 
-  /* air conditioner with full state */
-  var MODES = [['cool', 'تبريد', 'cool'], ['heat', 'تدفئة', 'sun'], ['dry', 'تجفيف', 'drop'], ['fan', 'مروحة', 'fan'], ['auto', 'تلقائي', 'auto']];
-  var FANS = [['auto', 'تلقائي'], ['low', 'منخفض'], ['med', 'متوسط'], ['high', 'عالٍ']];
-  function acSend(r, extra) { return transmit(IR.acSignal(r.ac.engine, r.ac.variant, r.ac.state, extra)); }
+  /* air conditioner with full state: built-in protocol engines or code tables */
+  var MODE_INFO = {
+    cool: ['تبريد', 'cool', 'blue'], heat: ['تدفئة', 'sun', 'orange'], dry: ['تجفيف', 'drop', 'teal'], fan: ['مروحة', 'fan', 'green'], fan_only: ['مروحة', 'fan', 'green'],
+    auto: ['تلقائي', 'auto', 'violet'], heat_cool: ['تلقائي', 'auto', 'violet'], cold: ['تبريد', 'cool', 'blue'], ai: ['ذكي', 'spark', 'purple'], ifeel: ['إحساس', 'spark', 'purple'],
+    ion: ['أيونات', 'spark', 'cyan'], humidity: ['رطوبة', 'drop', 'teal'], cool_econo: ['تبريد موفّر', 'leaf', 'green'], cool_powerful: ['تبريد قوي', 'bolt', 'amber'], sweep: ['تأرجح', 'swing', 'cyan']
+  };
+  function modeInfo(m) { return MODE_INFO[m] || MODE_INFO[String(m).toLowerCase()] || [String(m).replace(/_/g, ' '), 'spark', 'slate']; }
+  var FAN_AR = { auto: 'تلقائي', low: 'منخفض', lowest: 'الأدنى', ultralow: 'الأدنى', quiet: 'هادئ', silent: 'صامت', night: 'ليلي', mid: 'متوسط', medium: 'متوسط', med: 'متوسط', middle: 'متوسط',
+    mediumlow: 'متوسط−', lowmedium: 'متوسط−', mediumhigh: 'متوسط+', high: 'عالٍ', highest: 'الأعلى', max: 'الأقصى', turbo: 'تيربو', powerful: 'قوي', strong: 'قوي', focus: 'مركّز', diffuse: 'منتشر' };
+  function fanLabel(f) { var k = String(f).toLowerCase().replace(/[\s_-]/g, ''), m = k.match(/^(level|speed)(\d)$/); return m ? 'مستوى ' + m[2] : FAN_AR[k] || String(f); }
+  function fanLevel(f, list) { var k = String(f).toLowerCase(); if (/auto/.test(k)) return 0; var i = list.indexOf(f), n = list.filter(function (x) { return !/auto/i.test(x); }).length || 1, j = list.filter(function (x) { return !/auto/i.test(x); }).indexOf(f); return j < 0 ? i : Math.max(1, Math.round((j + 1) * 3 / n)); }
+  var SWING_AR = { off: 'متوقف', on: 'يعمل', auto: 'تلقائي', both: 'كل الاتجاهات', vertical: 'عمودي', horizontal: 'أفقي', swing: 'تأرجح', fixed: 'ثابت', stop: 'متوقف', high: 'أعلى', highest: 'الأعلى',
+    mid: 'وسط', middle: 'وسط', low: 'أسفل', lowest: 'الأسفل', top: 'أعلى', bottom: 'أسفل', left: 'يسار', right: 'يمين', '3d': 'ثلاثي الأبعاد', full: 'كامل' };
+  function swingLabel(w) { var k = String(w).toLowerCase(); return SWING_AR[k] || String(w).replace(/_/g, ' '); }
+  function tabState(T) {
+    var fan = T.fans.filter(function (f) { return /auto/i.test(f); })[0] || T.fans[0];
+    var mode = T.modes.indexOf('cool') >= 0 ? 'cool' : T.modes[0];
+    var t = Math.min(T.max, Math.max(T.min, 24));
+    return { power: true, mode: mode, fan: fan, temp: t, swing: T.swings[0] };
+  }
+  /* -> Promise of {min,max,step,modes,fans,swings,send(state, extra),extras,name} */
+  function acModel(r) {
+    if (r.ac.tab) return acTable(r.ac.tab).then(function (T) {
+      if (!r.ac.state) r.ac.state = tabState(T);
+      var st = r.ac.state;
+      if (T.modes.indexOf(st.mode) < 0) st.mode = T.modes[0];
+      if (T.fans.length && T.fans.indexOf(st.fan) < 0) st.fan = T.fans[0];
+      if (T.swings.length && T.swings.indexOf(st.swing) < 0) st.swing = T.swings[0];
+      return { min: T.min, max: T.max, step: T.step || 1, modes: T.modes, fans: T.fans, swings: T.swings.length > 1 ? T.swings : [], name: T.m,
+        send: function (state) { var sg = IR.tabSignal(T, state); if (!sg) { toast('هذا الوضع غير موجود في ريموت هذا المكيف'); return false; } return transmit(sg); }, extras: [] };
+    });
+    var e = IR.AC[r.ac.engine];
+    var extras = [];
+    if (r.ac.engine === 'gree') extras = [['swing', 'التأرجح', 'swing', 'cyan', 'toggle'], ['light', 'إضاءة الشاشة', 'light', 'yellow', 'toggle'], ['turbo', 'تيربو', 'bolt', 'amber', 'toggle']];
+    else if (e.extra) {
+      if (e.extra.swing) extras.push(['swing', 'التأرجح', 'swing', 'cyan', 'code']);
+      if (e.extra.swing_step) extras.push(['swing_step', 'اتجاه الهواء', 'swap', 'violet', 'code']);
+      if (e.extra.light) extras.push(['light', 'إضاءة الشاشة', 'light', 'yellow', 'code']);
+    }
+    return Promise.resolve({ min: e.min, max: e.max, step: 1, modes: e.modes, fans: e.fans, swings: [], name: e.name, extras: extras,
+      send: function (state, extra) { return transmit(IR.acSignal(r.ac.engine, r.ac.variant, state, extra)); } });
+  }
+  function acSend(r, extra) { return acModel(r).then(function (m) { return m.send(r.ac.state, extra); }); }
+  function acPower(r, on) {
+    return acModel(r).then(function (m) { var st = r.ac.state; st.power = on; st.fresh = on; m.send(st); st.fresh = false; save(); });
+  }
+  function gauge(st, m) {
+    var f = m.max > m.min ? (st.temp - m.min) / (m.max - m.min) : .5, R = 76, C = 2 * Math.PI * R, arc = C * .75;
+    var dash = st.power && st.mode !== 'fan' && st.mode !== 'fan_only' ? Math.max(.02, f) * arc : 0;
+    return '<svg class="gauge" viewBox="0 0 200 200"><defs><linearGradient id="gg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4cc3ff"/><stop offset=".55" stop-color="#9c8cff"/><stop offset="1" stop-color="#ff8a4c"/></linearGradient></defs>' +
+      '<circle cx="100" cy="100" r="' + R + '" fill="none" stroke="currentColor" stroke-opacity=".12" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + arc + ' ' + C + '" transform="rotate(135 100 100)"/>' +
+      '<circle cx="100" cy="100" r="' + R + '" fill="none" stroke="url(#gg)" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + dash + ' ' + C + '" transform="rotate(135 100 100)"/></svg>';
+  }
+  function bars(level) {
+    var o = '<svg viewBox="0 0 24 24" class="bars" aria-hidden="true">';
+    [[5, 15, 4], [11, 11, 8], [17, 6, 13]].forEach(function (b, i) { o += '<rect x="' + (b[0] - 1.8) + '" y="' + b[1] + '" width="3.6" height="' + (19 - b[1]) + '" rx="1.8" fill="currentColor" opacity="' + (level === 0 || i < level ? 1 : .25) + '"/>'; });
+    return o + (level === 0 ? '<text x="12" y="9" text-anchor="middle" font-size="7" font-weight="800" fill="currentColor">A</text>' : '') + '</svg>';
+  }
   function acRemote(r) {
-    var e = IR.AC[r.ac.engine], st = r.ac.state;
-    var rc = h('div', { 'class': 'rc' });
-    var scr = h('div'), modesEl = h('div', { 'class': 'seg' }), fansEl = h('div', { 'class': 'seg' });
+    var rc = h('div', { 'class': 'rc' }, [h('p', { 'class': 'note', text: 'جارٍ التحميل…' })]);
+    main.appendChild(rc);
+    acModel(r).then(function (m) { rc.innerHTML = ''; acBuild(r, m, rc); }).catch(function () { rc.innerHTML = ''; rc.appendChild(h('p', { 'class': 'note', text: 'تعذّر تحميل ريموت هذا المكيف.' })); });
+  }
+  function acBuild(r, m, rc) {
+    var st = r.ac.state;
+    var scr = h('div'), modesEl = h('div', { 'class': 'modes' }), fansEl = h('div', { 'class': 'fans' }), swEl = h('div', { 'class': 'fans' });
     function paint() {
-      var md = MODES.filter(function (m) { return m[0] === st.mode; })[0];
-      var fn = FANS.filter(function (f) { return f[0] === st.fan; })[0];
+      var md = modeInfo(st.mode);
       scr.className = 'acs' + (!st.power ? ' offst' : st.mode === 'heat' ? ' heat' : '');
-      scr.innerHTML = '<div class="st">' + (st.power ? 'يعمل' : 'متوقف') + '</div>' +
-        '<div class="tp">' + (st.mode === 'fan' && st.power ? '—' : st.temp + '<sup>°C</sup>') + '</div>' +
-        '<div class="meta"><span>' + ic(md[2]) + md[1] + '</span><span>' + ic('fan') + 'المروحة: ' + fn[1] + '</span>' + (st.swing ? '<span>' + ic('swing') + 'تأرجح</span>' : '') + '</div>';
+      var fanOnly = st.mode === 'fan' || st.mode === 'fan_only';
+      var tt = String(st.temp).replace(/\.0$/, '');
+      scr.innerHTML = gauge(st, m) + '<div class="st">' + (st.power ? '<i class="dot"></i>يعمل' : 'متوقف') + '</div>' +
+        '<div class="tp">' + (fanOnly && st.power ? '<span class="fo">' + ic('fan') + '</span>' : tt + '<sup>°C</sup>') + '</div>' +
+        '<div class="meta"><span>' + tile(md[1], 20, md[2]) + md[0] + '</span><span>' + bars(fanLevel(st.fan, m.fans)) + fanLabel(st.fan) + '</span>' + (m.swings.length && st.swing ? '<span>' + ic('swing') + swingLabel(st.swing) + '</span>' : st.swing === true ? '<span>' + ic('swing') + 'تأرجح</span>' : '') + '</div>';
       Array.prototype.forEach.call(modesEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === st.mode); });
       Array.prototype.forEach.call(fansEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === st.fan); });
+      Array.prototype.forEach.call(swEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === String(st.swing)); });
     }
-    function change(fn) { var wasOff = !st.power; fn(); if (!st.power && wasOff) st.power = true; st.fresh = wasOff && st.power; acSend(r); st.fresh = false; save(); paint(); }
+    function change(fn) { var wasOff = !st.power; fn(); if (wasOff) st.power = true; st.fresh = wasOff; m.send(st); st.fresh = false; save(); paint(); }
     rc.appendChild(scr);
-    var minus = h('button', { 'class': 'k', text: '−', 'aria-label': 'خفض الحرارة' }), plus = h('button', { 'class': 'k', text: '+', 'aria-label': 'رفع الحرارة' });
+    var minus = h('button', { 'class': 'k tk', html: '<span style="color:#4cc3ff">' + ic('minus') + '</span>', 'aria-label': 'خفض الحرارة' }), plus = h('button', { 'class': 'k tk', html: '<span style="color:#ff8a4c">' + ic('plus') + '</span>', 'aria-label': 'رفع الحرارة' });
     var pw = h('button', { 'class': 'k pw round', html: ic('power'), 'aria-label': 'تشغيل/إيقاف' });
-    function tUp() { if (st.temp < e.max) change(function () { st.temp++; }); else toast('أعلى درجة ' + e.max + '°'); }
-    function tDn() { if (st.temp > e.min) change(function () { st.temp--; }); else toast('أدنى درجة ' + e.min + '°'); }
+    function tUp() { if (st.temp < m.max) change(function () { st.temp = Math.round((st.temp + m.step) * 10) / 10; }); else toast('أعلى درجة ' + m.max + '°'); }
+    function tDn() { if (st.temp > m.min) change(function () { st.temp = Math.round((st.temp - m.step) * 10) / 10; }); else toast('أدنى درجة ' + m.min + '°'); }
     press(minus, tDn, true); press(plus, tUp, true);
-    press(pw, function () { st.power = !st.power; st.fresh = st.power; acSend(r); st.fresh = false; save(); paint(); });
+    press(pw, function () { st.power = !st.power; st.fresh = st.power; m.send(st); st.fresh = false; save(); paint(); });
     rc.appendChild(h('div', { 'class': 'acrow' }, [minus, pw, plus]));
     rc.appendChild(h('div', { 'class': 'lbl', text: 'الوضع' }));
-    MODES.forEach(function (m) {
-      modesEl.appendChild(h('button', { 'data-v': m[0], 'class': m[0] === 'cool' ? 'cool' : m[0] === 'heat' ? 'heat' : '', html: ic(m[2]) + m[1], onclick: function () { change(function () { st.mode = m[0]; }); } }));
+    m.modes.forEach(function (md) {
+      var info = modeInfo(md);
+      modesEl.appendChild(h('button', { 'data-v': md, html: tile(info[1], 30, info[2]) + '<span>' + esc(info[0]) + '</span>', onclick: function () { change(function () { st.mode = md; }); } }));
     });
     rc.appendChild(modesEl);
-    rc.appendChild(h('div', { 'class': 'lbl', text: 'سرعة المروحة' }));
-    FANS.forEach(function (f) { fansEl.appendChild(h('button', { 'data-v': f[0], text: f[1], onclick: function () { change(function () { st.fan = f[0]; }); } })); });
-    rc.appendChild(fansEl);
-    var ex = h('div', { 'class': 'xgrid' });
-    if (r.ac.engine === 'gree') {
-      ex.appendChild(h('button', { 'class': 'k', html: ic('swing') + 'التأرجح', onclick: function () { change(function () { st.swing = !st.swing; }); toast(st.swing ? 'التأرجح: يعمل' : 'التأرجح: متوقف'); } }));
-      ex.appendChild(h('button', { 'class': 'k', html: ic('light') + 'إضاءة الشاشة', onclick: function () { change(function () { st.light = st.light === false; }); } }));
-      ex.appendChild(h('button', { 'class': 'k', html: ic('bolt') + 'تيربو', onclick: function () { change(function () { st.turbo = !st.turbo; }); toast(st.turbo ? 'تيربو: يعمل' : 'تيربو: متوقف'); } }));
-    } else if (e.extra) {
-      if (e.extra.swing) ex.appendChild(press(h('button', { 'class': 'k', html: ic('swing') + 'التأرجح' }), function () { acSend(r, 'swing'); st.swing = !st.swing; save(); paint(); }));
-      if (e.extra.swing_step) ex.appendChild(press(h('button', { 'class': 'k', html: ic('swap') + 'اتجاه الهواء' }), function () { acSend(r, 'swing_step'); }));
-      if (e.extra.light) ex.appendChild(press(h('button', { 'class': 'k', html: ic('light') + 'إضاءة الشاشة' }), function () { acSend(r, 'light'); }));
+    if (m.fans.length) {
+      rc.appendChild(h('div', { 'class': 'lbl', text: 'سرعة المروحة' }));
+      m.fans.forEach(function (f) { fansEl.appendChild(h('button', { 'data-v': f, html: bars(fanLevel(f, m.fans)) + '<span>' + esc(fanLabel(f)) + '</span>', onclick: function () { change(function () { st.fan = f; }); } })); });
+      rc.appendChild(fansEl);
     }
-    if (ex.children.length) rc.appendChild(ex);
+    if (m.swings.length) {
+      rc.appendChild(h('div', { 'class': 'lbl', text: 'اتجاه الهواء والتأرجح' }));
+      m.swings.forEach(function (w) { swEl.appendChild(h('button', { 'data-v': w, html: ic('swing') + '<span>' + esc(swingLabel(w)) + '</span>', onclick: function () { change(function () { st.swing = w; }); } })); });
+      rc.appendChild(swEl);
+    }
+    if (m.extras.length) {
+      var ex = h('div', { 'class': 'xgrid' });
+      m.extras.forEach(function (x) {
+        var el = h('button', { 'class': 'k art', html: tile(x[2], 30, x[3]) + '<span class="kl">' + x[1] + '</span>' });
+        press(el, function () {
+          if (x[4] === 'toggle') { change(function () { if (x[0] === 'light') st.light = st.light === false; else st[x[0]] = !st[x[0]]; }); toast(x[1] + ': ' + ((x[0] === 'light' ? st.light !== false : st[x[0]]) ? 'يعمل' : 'متوقف')); }
+          else { m.send(st, x[0]); if (x[0] === 'swing') { st.swing = !st.swing; save(); paint(); } }
+        });
+        ex.appendChild(el);
+      });
+      rc.appendChild(ex);
+    }
     rc.appendChild(h('p', { 'class': 'note', text: 'كل ضغطة ترسل الحالة كاملة (التشغيل والوضع والحرارة والمروحة) كما يفعل الريموت الأصلي. إذا تغيّر المكيف من ريموته الأصلي فاضغط أي زر هنا لمزامنته.' }));
-    main.appendChild(rc);
     paint();
     useVolumeKeys({ vol_up: tUp, vol_dn: tDn });
   }
@@ -972,16 +1124,16 @@
     (function nextStep() {
       if (n >= steps.length) return;
       var s = steps[n++], r = getRemote(s.r);
-      if (r.kind === 'ac') { r.ac.state.power = s.k === 'ac:on'; r.ac.state.fresh = r.ac.state.power; acSend(r); r.ac.state.fresh = false; save(); }
+      if (r.kind === 'ac') acPower(r, s.k === 'ac:on');
       else { var b = (r.buttons || []).filter(function (x) { return x[0] === s.k; })[0]; if (b) sendCode(b[1]); }
       setTimeout(nextStep, 800);
     })();
   }
   function macroMenu(m) {
     openSheet(m.name, h('div', { 'class': 'list' }, [
-      li('play', 'تشغيل', null, null, function () { closeSheet(); runMacro(m); }),
-      li('edit', 'تعديل', null, null, function () { closeSheet(); setTimeout(function () { editMacro(m); }, 260); }),
-      li('trash', 'حذف', null, null, function () { closeSheet(); S.macros = S.macros.filter(function (x) { return x.id !== m.id; }); save(); render(stack[stack.length - 1]); })
+      li('tile:play:green', 'تشغيل', null, null, function () { closeSheet(); runMacro(m); }),
+      li('tile:edit:blue', 'تعديل', null, null, function () { closeSheet(); setTimeout(function () { editMacro(m); }, 260); }),
+      li('tile:trash:red', 'حذف', null, null, function () { closeSheet(); S.macros = S.macros.filter(function (x) { return x.id !== m.id; }); save(); render(stack[stack.length - 1]); })
     ]));
   }
   function editMacro(m) {
@@ -1091,17 +1243,18 @@
   /* ---------------- settings ---------------- */
   function viewSettings() {
     setBar('الإعدادات');
-    function sw(keyName, title, sub, after) {
+    function sw(keyName, title, sub, art) {
       var s = h('span', { 'class': 'sw' + (S.set[keyName] ? ' on' : '') });
-      return h('button', { 'class': 'li', onclick: function () { S.set[keyName] = !S.set[keyName]; s.classList.toggle('on', !!S.set[keyName]); save(); if (after) after(); } }, [
+      return h('button', { 'class': 'li', onclick: function () { S.set[keyName] = !S.set[keyName]; s.classList.toggle('on', !!S.set[keyName]); save(); } }, [
+        art ? h('span', { 'class': 'lead', html: tile(art[0], 38, art[1]) }) : null,
         h('div', { 'class': 't', html: '<b>' + esc(title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') }), s
       ]);
     }
     main.appendChild(h('div', { 'class': 'sec', html: '<span>التحكم</span>' }));
     main.appendChild(h('div', { 'class': 'list' }, [
-      sw('haptic', 'اهتزاز عند الضغط', 'إحساس بأن الزر أُرسل'),
-      sw('volKeys', 'أزرار الصوت في الهاتف', 'تتحكم في صوت التلفاز أو حرارة المكيف أثناء فتح الريموت'),
-      sw('repeat', 'التكرار عند الضغط المطوّل', 'للصوت والقنوات والأسهم والحرارة')
+      sw('haptic', 'اهتزاز عند الضغط', 'إحساس بأن الزر أُرسل', ['vibrate', 'purple']),
+      sw('volKeys', 'أزرار الصوت في الهاتف', 'تتحكم في صوت التلفاز أو حرارة المكيف أثناء فتح الريموت', ['speaker', 'blue']),
+      sw('repeat', 'التكرار عند الضغط المطوّل', 'للصوت والقنوات والأسهم والحرارة', ['loop', 'green'])
     ]));
     main.appendChild(h('div', { 'class': 'sec', html: '<span>المظهر</span>' }));
     var seg = h('div', { 'class': 'seg' });
@@ -1136,20 +1289,28 @@
     });
     main.appendChild(inFile);
     main.appendChild(h('div', { 'class': 'list' }, [
-      li('save', 'حفظ نسخة احتياطية', 'ملف يضم كل أجهزتك وأوامرك السريعة', null, function () {
+      li('tile:save:teal', 'حفظ نسخة احتياطية', 'ملف يضم كل أجهزتك وأوامرك السريعة', null, function () {
         var data = JSON.stringify({ app: 'vadila-remote', v: 1, date: new Date().toISOString(), remotes: S.remotes, macros: S.macros }, null, 1);
         if (A && A.saveFile) A.saveFile('vadila-remote-backup.json', data);
         else { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = 'vadila-remote-backup.json'; a.click(); }
       }),
-      li('file', 'استعادة من نسخة احتياطية', null, null, function () { inFile.click(); })
+      li('tile:restore:amber', 'استعادة من نسخة احتياطية', null, null, function () { inFile.click(); })
     ]));
     main.appendChild(h('div', { 'class': 'sec', html: '<span>حول التطبيق</span>' }));
     var meta = DB.index ? DB.index : {};
     main.appendChild(h('div', { 'class': 'card' }, [
       h('div', { 'class': 'kv', html: '<span>الإصدار</span><span>' + esc(A && A.version ? A.version() : '1.0') + '</span>' }),
-      h('div', { 'class': 'kv', html: '<span>قاعدة الريموتات</span><span>' + (DB.search ? DB.search.length : '≈8900') + ' ريموت</span>' }),
-      h('p', { 'class': 'note', style: 'margin:10px 0 0', html: 'قاعدة الأكواد من مشروع Flipper-IRDB المفتوح (ترخيص CC0). بروتوكولات المكيفات (Gree وMidea وCoolix وLG) مطابَقة مع تسجيلات حقيقية من ريموتات أصلية. التطبيق لا يحتاج إلى الإنترنت ولا يجمع أي بيانات.' + (meta.built ? '<br>تاريخ القاعدة: ' + esc(meta.built) : '') })
+      h('div', { 'class': 'kv', html: '<span>قاعدة الريموتات</span><span>' + (DB.search ? DB.search.length : '≈8900') + ' ريموت + ' + ((DB.index && DB.index.actab) ? DB.index.actab.reduce(function (a, x) { return a + x[1].length; }, 0) : 0) + ' مكيف بتحكم كامل</span>' }),
+      h('div', { 'class': 'kv', html: '<span>العلامات التجارية</span><span>' + countBrands() + '</span>' }),
+      h('p', { 'class': 'note', style: 'margin:10px 0 0', html: 'مصادر الأكواد: مشروع Flipper-IRDB المفتوح (CC0)، وجداول المكيفات من SmartIR (ترخيص MIT، حقوق Vassilis Panos والمساهمين). بروتوكولات Gree وMidea وCoolix وLG مطابَقة مع تسجيلات حقيقية من ريموتات أصلية. التطبيق لا يحتاج إلى الإنترنت ولا يجمع أي بيانات.' + (meta.built ? '<br>تاريخ القاعدة: ' + esc(meta.built) : '') }),
+      h('p', { 'class': 'note ltr', style: 'margin:8px 0 0;font-size:11.5px;text-align:left', text: 'Contains/accesses irdb by Simon Peter and contributors, used under permission. For licensing details and for information on how to contribute to the database, see https://github.com/probonopd/irdb' })
     ]));
+  }
+
+  function countBrands() {
+    var seen = {};
+    CATS.forEach(function (c) { brandsFor(c).forEach(function (b) { seen[b.name.toLowerCase().replace(/[^a-z0-9]/g, '')] = 1; }); });
+    return Object.keys(seen).length;
   }
 
   /* ---------------- boot ---------------- */

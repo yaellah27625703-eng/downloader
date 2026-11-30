@@ -132,8 +132,24 @@ var IR = (function () {
   /* Compact signal string stored in the database / remotes:
      "NECext:BF00:12ED"  (protocol:address hex:command hex, Flipper semantics)
      "R:38000:9024,4512,..." (raw) */
+  var ALPHA = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  /* compact code: one character per pulse, indexing a table of durations; "2|abc" = send 3 times */
+  function symbols(tbl, code) {
+    var rep = 0, k = code.indexOf('|');
+    if (k > 0) { rep = Math.min(3, parseInt(code.slice(0, k), 10) || 0); code = code.slice(k + 1); }
+    var p = [];
+    for (var i = 0; i < code.length; i++) { var v = tbl[ALPHA.indexOf(code.charAt(i))]; if (!(v > 0)) return null; p.push(v); }
+    var out = p.slice();
+    for (var r = 0; r < rep; r++) { out.push(50000); out = out.concat(p); }
+    return clamp(out);
+  }
   function signal(sig) {
     if (!sig) return null;
+    if (sig.charAt(0) === 'S' && sig.charAt(1) === ':') {
+      var q = sig.split(':');
+      var pat = symbols(q[2].split(',').map(Number), (q[4] ? q[4] + '|' : '') + q[3]);
+      return pat ? { freq: parseInt(q[1], 10) || 38000, pattern: pat } : null;
+    }
     if (sig.charAt(0) === 'R' && sig.charAt(1) === ':') {
       var i = sig.indexOf(':', 2), freq = parseInt(sig.substring(2, i), 10) || 38000;
       var d = sig.substring(i + 1).split(',').map(function (x) { return parseInt(x, 10); }).filter(function (x) { return x > 0; });
@@ -146,7 +162,7 @@ var IR = (function () {
   }
   function supported(sig) {
     if (!sig) return false;
-    if (sig.indexOf('R:') === 0 || sig.indexOf('AC:') === 0) return true;
+    if (sig.indexOf('R:') === 0 || sig.indexOf('S:') === 0) return true;
     return /^(NEC|NECext|NEC42|NEC42ext|Samsung32|RC5|RC5X|RC6|SIRC|SIRC15|SIRC20|Kaseikyo|RCA|Pioneer):/.test(sig);
   }
 
@@ -306,7 +322,38 @@ var IR = (function () {
     return { freq: 38000, pattern: clamp(e.frames(b, variant)) };
   }
 
+  /* ---------- air-conditioner code tables (mode -> fan -> [swing] -> temperature -> code) ---------- */
+  function isNum(k) { return /^-?\d+(\.\d+)?$/.test(k); }
+  function tabCode(T, st) {
+    if (!st.power) return T.c.off || null;
+    var node = T.c[st.mode] || T.c[T.modes[0]];
+    for (var guard = 0; guard < 5 && node && typeof node === 'object'; guard++) {
+      var keys = Object.keys(node); if (!keys.length) return null;
+      var next = null;
+      if (keys.every(isNum)) {
+        var best = null, bd = 1e9;
+        keys.forEach(function (k) { var d = Math.abs(parseFloat(k) - st.temp); if (d < bd) { bd = d; best = k; } });
+        next = node[best];
+      } else if (T.swings && T.swings.length && keys.some(function (k) { return T.swings.indexOf(k) >= 0; }) && !keys.some(function (k) { return T.fans.indexOf(k) >= 0; })) {
+        next = node[st.swing] || node[T.swings[0]] || node[keys[0]];
+      } else {
+        next = node[st.fan];
+        if (next == null) for (var i = 0; i < T.fans.length && next == null; i++) next = node[T.fans[i]];
+        if (next == null) next = node[keys[0]];
+      }
+      node = next;
+    }
+    return typeof node === 'string' ? node : null;
+  }
+  function tabSignal(T, st) {
+    var code = tabCode(T, st);
+    if (!code) return null;
+    var p = symbols(T.t, code);
+    return p ? { freq: 38000, pattern: p } : null;
+  }
+
   return {
+    tabCode: tabCode, tabSignal: tabSignal,
     encode: encode, toPattern: toPattern, signal: signal, supported: supported,
     parseFlipper: parseFlipper, parsePronto: parsePronto,
     AC: AC, acSignal: acSignal, _state: state, _pd: pdFrame, _merge: merge
