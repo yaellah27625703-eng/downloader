@@ -32,9 +32,9 @@
     return b.toLowerCase().replace(/(^|[\s\-+&\/])([a-z])/g, function (m, a, c) { return a + c.toUpperCase(); });
   }
   function devSub(r) {
-    var b = niceBrand(r.brand || ''), m = r.model || '';
-    if (b && m.toLowerCase().indexOf(b.toLowerCase()) === 0) return m;
-    return [b, m].filter(Boolean).join(' · ');
+    var b = niceBrand(r.brand || ''), m = r.model || '', w = r.net ? 'واي فاي' : '';
+    if (b && m.toLowerCase().indexOf(b.toLowerCase()) === 0) return [m, w].filter(Boolean).join(' · ');
+    return [b, m, w].filter(Boolean).join(' · ');
   }
 
   /* ---------------- icons ---------------- */
@@ -136,7 +136,8 @@
     set: store('settings') || {}
   };
   function setDefault(k, v) { if (S.set[k] === undefined) S.set[k] = v; }
-  setDefault('haptic', true); setDefault('volKeys', true); setDefault('repeat', true); setDefault('theme', 'dark');
+  setDefault('haptic', true); setDefault('volKeys', true); setDefault('repeat', true); setDefault('theme', 'dark'); setDefault('power', 1);
+  IR.setLevel(S.set.power);
   function save() { store('remotes', S.remotes); store('macros', S.macros); store('settings', S.set); }
   function applyTheme() { document.documentElement.className = S.set.theme === 'light' ? 'light' : ''; if (A && A.setTheme) try { A.setTheme(S.set.theme); } catch (e) {} }
   applyTheme();
@@ -232,6 +233,7 @@
     zoom: 'تكبير', focus: 'التركيز', keystone: 'تصحيح الصورة', freeze: 'تجميد', blank: 'إخفاء الصورة', menu: 'القائمة', enter: 'موافق', ok: 'موافق', back: 'رجوع', exit: 'خروج', mute: 'كتم'
   };
   var PHRASES = {
+    'quick settings': 'الإعدادات السريعة', 'recent': 'الأخيرة', 'hdmi 1': 'HDMI 1', 'hdmi 2': 'HDMI 2',
     'ch list': 'قائمة القنوات', 'channel list': 'قائمة القنوات', 'subtitle': 'الترجمة', 'subtitles': 'الترجمة', 'sttl': 'الترجمة', 'audio': 'الصوت', 'sleep': 'مؤقت النوم',
     'aspect': 'أبعاد الصورة', 'ratio': 'أبعاد الصورة', 'p size': 'حجم الصورة', 'size': 'حجم الصورة', 'p mode': 'وضع الصورة', 'picture mode': 'وضع الصورة', 'picture': 'الصورة',
     's mode': 'وضع الصوت', 'smode': 'وضع الصوت', 'sound mode': 'وضع الصوت', 'sound': 'الصوت', 'text': 'النص', 'teletext': 'النص', 'txt': 'النص', 'text mix': 'النص',
@@ -320,8 +322,19 @@
       if (!IRINFO.has) { toast('هذا الهاتف لا يحتوي على منفذ أشعة تحت الحمراء'); res({ ok: false }); return; }
       var id = ++txSeq;
       txWaiters[id] = res;
-      try { A.transmit(id, sig.freq, sig.pattern.join(',')); } catch (e) { delete txWaiters[id]; res({ ok: false }); }
+      try { A.transmit(id, fitFreq(sig.freq), sig.pattern.join(',')); } catch (e) { delete txWaiters[id]; res({ ok: false }); }
     });
+  }
+  /* keep the carrier inside the ranges the phone's emitter reports (a few phones refuse anything else) */
+  function fitFreq(f) {
+    var rs = IRINFO.ranges || [], best = f, bd = 1e9;
+    if (!rs.length) return f;
+    for (var i = 0; i < rs.length; i++) {
+      if (f >= rs[i][0] && f <= rs[i][1]) return f;
+      var c = f < rs[i][0] ? rs[i][0] : rs[i][1];
+      if (Math.abs(c - f) < bd) { bd = Math.abs(c - f); best = c; }
+    }
+    return best;
   }
   function transmit(sig) {
     if (!sig || !sig.pattern || !sig.pattern.length) { toast('هذا الزر غير مدعوم'); return false; }
@@ -329,10 +342,13 @@
     if (S.set.haptic && A) try { A.vibrate(18); } catch (e) {}
     if (!A) { if (!warnedPreview) { warnedPreview = true; toast('معاينة: الإرسال الفعلي يعمل داخل التطبيق على الهاتف'); } return true; }
     if (!IRINFO.has) { toast('هذا الهاتف لا يحتوي على منفذ أشعة تحت الحمراء'); return false; }
-    try { A.transmit(++txSeq, sig.freq, sig.pattern.join(',')); } catch (e) { toast('تعذّر الإرسال'); return false; }
+    try { A.transmit(++txSeq, fitFreq(sig.freq), sig.pattern.join(',')); } catch (e) { toast('تعذّر الإرسال'); return false; }
     return true;
   }
-  function sendCode(code) { return transmit(IR.signal(code)); }
+  function sendCode(code, r) {
+    if (/^NET:/.test(code)) return netSend(r || CUR, code.slice(4));
+    return transmit(IR.signal(code));
+  }
   var beamT = null;
   function flashBeam() {
     var b = $('#beam'); if (!b) return;
@@ -347,10 +363,15 @@
 
   /* press binding: keys that repeat (volume, channel, arrows, temperature) fire on touch-down and repeat while held;
      other keys fire on tap, so a long grid of keys can still be scrolled with a finger */
-  function press(el, fn, repeat) {
+  function press(el, fn, repeat, onLong) {
     if (!repeat) {
-      el.addEventListener('click', function () { el.classList.add('hit'); setTimeout(function () { el.classList.remove('hit'); }, 140); fn(); });
-      el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      var lt = null, longDone = false;
+      el.addEventListener('click', function (e) { if (longDone) { longDone = false; e.preventDefault(); return; } el.classList.add('hit'); setTimeout(function () { el.classList.remove('hit'); }, 140); fn(); });
+      if (onLong) {
+        el.addEventListener('touchstart', function () { longDone = false; lt = setTimeout(function () { longDone = true; if (S.set.haptic && A) try { A.vibrate(30); } catch (x) {} onLong(); }, 650); }, { passive: true });
+        ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) { el.addEventListener(ev, function () { clearTimeout(lt); }, { passive: true }); });
+      }
+      el.addEventListener('contextmenu', function (e) { e.preventDefault(); if (onLong && !('ontouchstart' in window)) onLong(); });
       return el;
     }
     var t1 = null, t2 = null, touched = false;
@@ -468,7 +489,11 @@
     setBar('ريموت الفضيلة', null, { actions: [h('button', { 'class': 'ib', 'aria-label': 'الإعدادات', html: ic('gear'), onclick: function () { show(viewSettings); } })] });
     var st = IRINFO.has ? h('span', { 'class': 'pill ok', html: ic('beam') + 'منفذ الأشعة جاهز' }) : h('span', { 'class': 'pill warn', html: ic('beam') + 'لا يوجد منفذ أشعة' });
     main.appendChild(h('div', { 'class': 'row', style: 'align-items:center;justify-content:space-between;margin-top:2px' }, [st, h('span', { 'class': 'muted small', text: S.remotes.length ? S.remotes.length + ' أجهزة' : '' })]));
-    if (!IRINFO.has && !PREVIEW) main.appendChild(h('div', { 'class': 'banner', html: ic('info') + '<div>هذا الهاتف لا يحتوي على منفذ أشعة تحت الحمراء (IR Blaster)، لذلك لن تصل الإشارة إلى الأجهزة. يعمل التطبيق على هواتف شاومي وريدمي وبوكو وكثير من هواتف هونر وهواوي وتكنو وإنفينكس التي فيها هذا المنفذ.</div>' }));
+    if (!IRINFO.has && !PREVIEW) {
+      var bn = h('div', { 'class': 'banner', html: ic('info') + '<div>هذا الهاتف لا يحتوي على منفذ أشعة تحت الحمراء (IR Blaster)، فلا تصل الأشعة إلى الأجهزة. لكن يمكنك التحكم في تلفزيونات Samsung و LG و Roku الذكية عبر الواي فاي. <b class="lnk">ابحث عنها الآن</b></div>' });
+      bn.addEventListener('click', function () { show(viewNet); });
+      main.appendChild(bn);
+    }
 
     var list = S.remotes.slice().sort(function (a, b) { return (b.used || 0) - (a.used || 0); });
     if (!list.length) {
@@ -519,7 +544,7 @@
   function quickPower(r) {
     var send = null;
     if (r.kind === 'ac') send = function () { var on = !(r.ac.state && r.ac.state.power); acPower(r, on).then(function () { toast((on ? 'تشغيل ' : 'إيقاف ') + r.name); }); };
-    else { var b = powerBtn(r.buttons || [], r.kind === 'acfile'); if (b) send = function () { sendCode(b[1]); touch(r); }; }
+    else { var b = powerBtn(r.buttons || [], r.kind === 'acfile'); if (b) send = function () { sendFor(r, b); touch(r); }; }
     if (!send) return null;
     var el = h('span', { 'class': 'pw', html: ic('power'), role: 'button', 'aria-label': 'تشغيل/إيقاف' });
     el.addEventListener('click', function (e) { e.stopPropagation(); send(); });
@@ -529,11 +554,15 @@
   function remoteMenu(r) {
     var body = h('div', { 'class': 'list' }, [
       li('tile:edit:blue', 'إعادة التسمية', null, null, function () { closeSheet(); setTimeout(function () { ask('اسم الجهاز', r.name, 'حفظ', function (v) { r.name = v; save(); render(stack[stack.length - 1]); }); }, 260); }),
+      r.net ? li('tile:wifi:sky', 'عنوان التلفاز في الشبكة', r.net.ip, null, function () { closeSheet(); setTimeout(function () { askIp('عنوان IP للتلفاز', r.net.ip, function (ip) { r.net.ip = ip; TVNET.drop(r.id); save(); render(stack[stack.length - 1]); }); }, 260); }) : null,
+      r.net && r.net.type !== 'roku' ? li('tile:restore:violet', 'إعادة الاقتران بالتلفاز', 'إذا رفض التلفاز الاتصال أو غيّرت إعداداته', null, function () { closeSheet(); delete r.net.token; delete r.net.key; TVNET.drop(r.id); save(); render(stack[stack.length - 1]); }) : null,
+      r.kind !== 'ac' && !r.net ? li('tile:spark:amber', 'إصلاح زر لا يعمل أو إضافة زر ناقص', 'يجرّب أكواد الموديلات الأخرى من عائلة جهازك', null, function () { closeSheet(); show(viewFix, { id: r.id }); }) : null,
       r.src && (r.src.files || r.src.tabs) ? li('tile:swap:violet', 'تجربة موديل آخر من نفس العلامة', null, null, function () { closeSheet(); show(viewMatch, { cat: r.cat, brand: r.src.brand, files: r.src.files, conv: r.src.conv, tabs: r.src.tabs, replace: r.id }); }) : null,
       li('tile:trash:red', 'حذف الجهاز', null, null, function () {
         closeSheet(); setTimeout(function () {
           confirmBox('حذف «' + r.name + '»؟', 'سيُحذف هذا الريموت من التطبيق. يمكنك إضافته مرة أخرى في أي وقت.', 'حذف', function () {
             S.remotes = S.remotes.filter(function (x) { return x.id !== r.id; });
+            if (r.net) TVNET.drop(r.id);
             S.macros.forEach(function (m) { m.steps = m.steps.filter(function (s) { return s.r !== r.id; }); });
             save(); home(); toast('تم الحذف');
           });
@@ -808,6 +837,7 @@
         openSheet('لم يستجب الجهاز؟', h('div', {}, [
           h('p', { 'class': 'note', text: 'جرّبنا كل الريموتات المتاحة لهذه العلامة. يمكنك:' }),
           h('div', { 'class': 'list mt' }, [
+            AUTO_OF[c.k] ? li('tile:target:violet', 'البحث التلقائي في القاعدة الكاملة', 'كل الأكواد المعروفة من كل العلامات', null, function () { closeSheet(); var m = autoCat(AUTO_OF[c.k]).modes[0][0]; show(viewScan, { k: AUTO_OF[c.k], mode: m, deep: true }); }) : null,
             li('art:db', 'البحث في القاعدة الموسّعة', 'كل العلامات (أكثر من ألف علامة)', null, function () { closeSheet(); show(viewBrands, { cat: 'all' }); }),
             li('art:file', 'استيراد ملف ريموت', '‎.ir‎ أو Pronto', null, function () { closeSheet(); show(viewImport); }),
             li('tile:restore:violet', 'البدء من الأول', null, null, function () { closeSheet(); i = 0; tested = false; draw(); })
@@ -850,7 +880,7 @@
           r.ac = { tab: cd.key, state: null };
           delete r.buttons;
         } else {
-          r.kind = isAc ? 'acfile' : c.kind; r.model = cd.model; r.buttons = cd.buttons; delete r.ac;
+          r.kind = isAc ? 'acfile' : c.kind; r.model = cd.model; r.buttons = mergeFamily(cd.buttons, cd.alts.map(function (x) { return x.buttons; })); delete r.ac;
         }
         r.src = (args.files && args.files.length) || (args.conv && args.conv.length) || (args.tabs && args.tabs.length) ? { brand: args.brand, files: args.files || [], conv: args.conv || [], tabs: args.tabs || [] } : null;
         save();
@@ -869,20 +899,33 @@
   function viewRemote(args, entry) {
     var r = getRemote(args.id);
     if (!r) { home(); return; }
+    CUR = r;
     touch(r);
     setBar(r.name, devSub(r), { actions: [h('button', { 'class': 'ib', 'aria-label': 'خيارات', html: ic('dots'), onclick: function () { remoteMenu(r); } })] });
     if (r.kind === 'ac') return acRemote(r);
     var map = {}, used = {};
     (r.buttons || []).forEach(function (b, ix) { var k = canon(b[0]); if (k && !map[k]) { map[k] = b; used[ix] = 1; } });
     var tvLike = r.kind === 'tv' && Object.keys(map).length >= 3;
+    if (r.net) main.appendChild(netBar(r, entry));
     if (!tvLike) return gridRemote(r);
     tvRemote(r, map, used);
   }
-  function sendBtn(b) { if (b) sendCode(b[1]); }
+  function sendBtn(b) { sendFor(CUR, b); }
+  function sendFor(r, b) {
+    if (!b) return;
+    /* a phone without an infrared emitter can still reach the same TV over Wi-Fi */
+    if (A && !IRINFO.has && r && !r.net && !/^NET:/.test(b[1])) {
+      var tw = netTwin(r), k = canon(b[0]);
+      if (tw && k && TVNET.get(tw, save).has(k)) { netSend(tw, k); return; }
+    }
+    sendCode(b[1], r);
+  }
+  var CUR = null; /* remote shown on screen */
   function key(map, k, cls, inner, repeat) {
-    var b = map[k];
+    var b = map[k], r = CUR;
     var el = h('button', { 'class': 'k ' + (cls || '') + (b ? '' : ' off'), html: inner, 'aria-label': AR[k] || k });
-    if (b) press(el, function () { sendBtn(b); }, repeat);
+    if (b) press(el, function () { sendBtn(b); }, repeat, r && !r.net ? function () { show(viewFix, { id: r.id, key: k }); } : null);
+    else if (r && !r.net) { el.classList.remove('off'); el.classList.add('missing'); el.addEventListener('click', function () { show(viewFix, { id: r.id, key: k }); }); }
     return el;
   }
   function tvRemote(r, map, used) {
@@ -968,9 +1011,9 @@
     return /(\+|-|\bup|\bdown|\bdn)$/.test(n) && /(vol|temp|bright|speed|fan|ch|light|dim|level|bass|treble|zoom|focus)/.test(n);
   }
   function gridKey(b) {
-    var lab = label(b[0]);
+    var lab = label(b[0]), r = CUR;
     var el = h('button', { 'class': 'k art', html: keyArt(b[0], 30) + '<span class="kl">' + esc(lab) + '</span>' + (lab !== b[0] ? '<small>' + esc(b[0]) + '</small>' : '') });
-    press(el, function () { sendBtn(b); }, isRepeat(b[0]));
+    press(el, function () { sendBtn(b); }, isRepeat(b[0]), r && !r.net ? function () { show(viewFix, { id: r.id, name: b[0] }); } : null);
     return el;
   }
   function gridRemote(r) {
@@ -1020,7 +1063,7 @@
       if (T.fans.length && T.fans.indexOf(st.fan) < 0) st.fan = T.fans[0];
       if (T.swings.length && T.swings.indexOf(st.swing) < 0) st.swing = T.swings[0];
       return { min: T.min, max: T.max, step: T.step || 1, modes: T.modes, fans: T.fans, swings: T.swings.length > 1 ? T.swings : [], name: T.m,
-        send: function (state) { var sg = IR.tabSignal(T, state); if (!sg) { toast('هذا الوضع غير موجود في ريموت هذا المكيف'); return false; } return transmit(sg); }, extras: [] };
+        send: function (state) { var sg = IR.tabSignal(T, state); if (!sg) { toast('هذا الوضع غير موجود في ريموت هذا المكيف'); return false; } return transmit(IR.twice(sg, 100000)); }, extras: [] };
     });
     var e = IR.AC[r.ac.engine];
     var extras = [];
@@ -1031,7 +1074,7 @@
       if (e.extra.light) extras.push(['light', 'إضاءة الشاشة', 'light', 'yellow', 'code']);
     }
     return Promise.resolve({ min: e.min, max: e.max, step: 1, modes: e.modes, fans: e.fans, swings: [], name: e.name, extras: extras,
-      send: function (state, extra) { return transmit(IR.acSignal(r.ac.engine, r.ac.variant, state, extra)); } });
+      send: function (state, extra) { var sg = IR.acSignal(r.ac.engine, r.ac.variant, state, extra); return transmit(extra === 'swing' || extra === 'light' ? sg : IR.twice(sg, 100000)); } });
   }
   function acSend(r, extra) { return acModel(r).then(function (m) { return m.send(r.ac.state, extra); }); }
   function acPower(r, on) {
@@ -1126,7 +1169,7 @@
       if (n >= steps.length) return;
       var s = steps[n++], r = getRemote(s.r);
       if (r.kind === 'ac') acPower(r, s.k === 'ac:on');
-      else { var b = (r.buttons || []).filter(function (x) { return x[0] === s.k; })[0]; if (b) sendCode(b[1]); }
+      else { var b = (r.buttons || []).filter(function (x) { return x[0] === s.k; })[0]; if (b) sendFor(r, b); }
       setTimeout(nextStep, 800);
     })();
   }
@@ -1257,6 +1300,13 @@
       sw('volKeys', 'أزرار الصوت في الهاتف', 'تتحكم في صوت التلفاز أو حرارة المكيف أثناء فتح الريموت', ['speaker', 'blue']),
       sw('repeat', 'التكرار عند الضغط المطوّل', 'للصوت والقنوات والأسهم والحرارة', ['loop', 'green'])
     ]));
+    main.appendChild(h('div', { 'class': 'sec', html: '<span>قوة الإرسال والمدى</span>' }));
+    var pseg = h('div', { 'class': 'seg' });
+    [[0, 'عادي'], [1, 'قوي'], [2, 'أقصى مدى']].forEach(function (t) {
+      pseg.appendChild(h('button', { 'class': S.set.power === t[0] ? 'on' : '', text: t[1], onclick: function () { S.set.power = t[0]; IR.setLevel(t[0]); save(); render(stack[stack.length - 1]); } }));
+    });
+    main.appendChild(pseg);
+    main.appendChild(h('p', { 'class': 'note', style: 'margin:8px 4px 0', text: S.set.power === 0 ? 'يرسل كل أمر مرة واحدة بأقصر شكل.' : S.set.power === 1 ? 'موصى به: يرسل كل أمر كضغطة حقيقية بتكراراتها، ويرسل أوامر المكيف مرتين، فيصل أبعد وأضمن دون أن يتكرر الأمر.' : 'لأبعد مسافة ممكنة (آخر الغرفة): ضغطة أطول. قد يرفع الصوت أحيانًا درجتين بدل درجة.' }));
     main.appendChild(h('div', { 'class': 'sec', html: '<span>المظهر</span>' }));
     var seg = h('div', { 'class': 'seg' });
     [['dark', 'داكن'], ['light', 'فاتح']].forEach(function (t) {
@@ -1303,11 +1353,132 @@
       h('div', { 'class': 'kv', html: '<span>الإصدار</span><span>' + esc(A && A.version ? A.version() : '1.0') + '</span>' }),
       h('div', { 'class': 'kv', html: '<span>قاعدة الريموتات</span><span>' + (DB.search ? DB.search.length : '≈8900') + ' ريموت + ' + ((DB.index && DB.index.actab) ? DB.index.actab.reduce(function (a, x) { return a + x[1].length; }, 0) : 0) + ' مكيف بتحكم كامل</span>' }),
       h('div', { 'class': 'kv', html: '<span>العلامات التجارية</span><span>' + countBrands() + '</span>' }),
-      h('p', { 'class': 'note', style: 'margin:10px 0 0', html: 'مصادر الأكواد: مشروع Flipper-IRDB المفتوح (CC0)، وجداول المكيفات من SmartIR (ترخيص MIT، حقوق Vassilis Panos والمساهمين). بروتوكولات Gree وMidea وCoolix وLG مطابَقة مع تسجيلات حقيقية من ريموتات أصلية.<br>الخصوصية: لا يرسل التطبيق أي بيانات إلى الإنترنت. يستخدم الميكروفون أثناء التعرّف التلقائي على المكيف فقط ليسمع صوت التنبيه، ولا يسجّل شيئًا ولا يحفظه، ويبحث في شبكة الواي فاي المنزلية عن التلفزيونات الذكية حين تطلب ذلك.' + (meta.built ? '<br>تاريخ القاعدة: ' + esc(meta.built) : '') }),
+      h('p', { 'class': 'note', style: 'margin:10px 0 0', html: 'مصادر الأكواد: مشروع Flipper-IRDB المفتوح (CC0)، وجداول المكيفات من SmartIR (ترخيص MIT، حقوق Vassilis Panos والمساهمين). بروتوكولات Gree وMidea وCoolix وLG مطابَقة مع تسجيلات حقيقية من ريموتات أصلية. التحكم عبر الواي فاي مبني على توثيق مشروعي samsung-tv-ws-api ‏(LGPL-3.0) و aiowebostv ‏(Apache-2.0، ومنه بيان تسجيل تطبيقات LG).<br>الخصوصية: لا يرسل التطبيق أي بيانات إلى الإنترنت. يستخدم الميكروفون أثناء التعرّف التلقائي على المكيف فقط ليسمع صوت التنبيه، ولا يسجّل شيئًا ولا يحفظه. ويتصل بالشبكة المنزلية فقط: للبحث عن التلفزيونات الذكية، وللتحكم في تلفزيونك عبر الواي فاي حين تضيفه.' + (meta.built ? '<br>تاريخ القاعدة: ' + esc(meta.built) : '') }),
       h('p', { 'class': 'note ltr', style: 'margin:8px 0 0;font-size:11.5px;text-align:left', text: 'Contains/accesses irdb by Simon Peter and contributors, used under permission. For licensing details and for information on how to contribute to the database, see https://github.com/probonopd/irdb' })
     ]));
   }
 
+
+  /* ---------------- repairing and adding buttons ---------------- */
+  var FAMDB = null;
+  function famIndex() { return FAMDB ? Promise.resolve(FAMDB) : json('db/fam.json').then(function (x) { FAMDB = x; return x; }); }
+  function famOf(buttons) {
+    var c = {}, best = null;
+    (buttons || []).forEach(function (b) { if (/^NET:/.test(b[1])) return; var f = IR.fam(b[1]); if (!f) return; c[f] = (c[f] || 0) + 1; if (!best || c[f] > c[best]) best = f; });
+    return best;
+  }
+  /* adds the functions a model lacks from other models of the same device family */
+  function mergeFamily(buttons, others) {
+    var f = famOf(buttons), have = {}, out = buttons.slice();
+    if (!f) return out;
+    buttons.forEach(function (b) { var c = canon(b[0]); if (c) have[c] = 1; });
+    others.forEach(function (bs) {
+      if (famOf(bs) !== f) return;
+      bs.forEach(function (b) { var c = canon(b[0]); if (c && !have[c] && IR.fam(b[1]) === f) { have[c] = 1; out.push(b); } });
+    });
+    return out;
+  }
+  var STD = ['power', 'vol_up', 'vol_dn', 'mute', 'ch_up', 'ch_dn', 'input', 'up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'exit', 'info', 'guide', 'last',
+    'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd0', 'play', 'pause', 'playpause', 'stop', 'ff', 'rew', 'next', 'prev', 'red', 'green', 'yellow', 'blue'];
+  var STD_NAME = { power: 'Power', vol_up: 'Vol_up', vol_dn: 'Vol_dn', mute: 'Mute', ch_up: 'Ch_next', ch_dn: 'Ch_prev', input: 'Input', up: 'Up', down: 'Down', left: 'Left',
+    right: 'Right', ok: 'Ok', back: 'Back', home: 'Home', menu: 'Menu', exit: 'Exit', info: 'Info', guide: 'Guide', last: 'Last', play: 'Play', pause: 'Pause',
+    playpause: 'Play_pause', stop: 'Stop', ff: 'Ff', rew: 'Rew', next: 'Next', prev: 'Prev', red: 'Red', green: 'Green', yellow: 'Yellow', blue: 'Blue' };
+  function stdName(k) { return STD_NAME[k] || (/^d\d$/.test(k) ? k.slice(1) : k); }
+  /* other codes for one function: from models of the same family (same device address), then the same brand */
+  function altCodes(r, k, name) {
+    var f = famOf(r.buttons), cur = null;
+    (r.buttons || []).forEach(function (b) { if (!cur && (k ? canon(b[0]) === k : norm(b[0]) === norm(name))) cur = b; });
+    return famIndex().then(function (F) {
+      var refs = f && F[f] ? F[f].slice(0, 80) : [], fids = [];
+      refs.forEach(function (x) { if (fids.indexOf(x[0]) < 0) fids.push(x[0]); });
+      ((r.src && r.src.files) || []).concat((r.src && r.src.conv) || []).forEach(function (x) { if (fids.indexOf(x) < 0) fids.push(x); });
+      /* models of the same kind of device first (a TV's alternatives come from TV remotes) */
+      var inCat = {};
+      cat(r.cat).cats.forEach(function (cn) { (DB.index.cats[cn] || []).forEach(function (x) { inCat[x[1]] = 1; }); });
+      fids.sort(function (a, b) { return (inCat[b] ? 1 : 0) - (inCat[a] ? 1 : 0); });
+      fids = fids.slice(0, 30);
+      altCodes.inCat = inCat;
+      return Promise.all(fids.map(function (id) { return brandFile(id).then(function (ms) { return { id: id, ms: ms }; }, function () { return { id: id, ms: [] }; }); }));
+    }).then(function (files) {
+      var seen = {}, out = [], curKey = cur ? IR.key(cur[1]) : null;
+      files.forEach(function (F) {
+        F.ms.forEach(function (m) {
+          m[1].forEach(function (b) {
+            if (!IR.supported(b[1])) return;
+            if (k ? canon(b[0]) !== k : norm(b[0]) !== norm(name)) return;
+            var bf = IR.fam(b[1]);
+            if (f && bf && bf !== f) return;
+            var kk = IR.key(b[1]);
+            if (kk === curKey) return;
+            if (seen[kk]) { seen[kk].n++; return; }
+            seen[kk] = { code: b[1], n: 1, same: !!(f && bf === f), kind: altCodes.inCat[F.id] ? 1 : 0 };
+            out.push(seen[kk]);
+          });
+        });
+      });
+      out.sort(function (x, y) { return (y.same - x.same) || (y.kind - x.kind) || (y.n - x.n); });
+      return { cur: cur, list: out.slice(0, 40) };
+    });
+  }
+  function viewFix(args) {
+    var r = getRemote(args.id);
+    if (!r) { home(); return; }
+    if (args.key || args.name) return fixOne(r, args.key, args.name);
+    setBar('إصلاح الأزرار', r.name);
+    main.appendChild(h('div', { 'class': 'hero' }, [h('div', { html: tile('spark', 52, 'amber') }), h('div', { html: '<b>اختر الزر الذي لا يعمل أو الناقص</b><span>نجرّب له أكوادًا من موديلات أخرى لجهازك نفسه</span>' })]));
+    main.appendChild(h('p', { 'class': 'note', text: 'نصيحة: اضغط مطوّلًا على أي زر في الريموت لتفتح إصلاحه مباشرة.' }));
+    var have = {}, l1 = h('div', { 'class': 'list' });
+    (r.buttons || []).forEach(function (b) {
+      var c = canon(b[0]); if (c) have[c] = 1;
+      l1.appendChild(li(null, label(b[0]), b[0] !== label(b[0]) ? b[0] : null, null, function () { show(viewFix, { id: r.id, key: c, name: c ? null : b[0] }); }));
+    });
+    main.appendChild(h('div', { 'class': 'sec', html: '<span>أزرار الريموت</span><span>' + (r.buttons || []).length + '</span>' }));
+    main.appendChild(l1);
+    var miss = STD.filter(function (k) { return !have[k]; });
+    if (miss.length && r.kind !== 'generic' && r.kind !== 'acfile') {
+      main.appendChild(h('div', { 'class': 'sec', html: '<span>أزرار ناقصة يمكن إضافتها</span><span>' + miss.length + '</span>' }));
+      var l2 = h('div', { 'class': 'list' });
+      miss.forEach(function (k) { l2.appendChild(li('tile:plus:green', AR[k] || stdName(k), null, null, function () { show(viewFix, { id: r.id, key: k }); })); });
+      main.appendChild(l2);
+    }
+  }
+  function fixOne(r, k, name) {
+    var title = k ? (AR[k] || stdName(k)) : label(name);
+    setBar('إصلاح زر: ' + title, r.name);
+    var box = h('div', { 'class': 'fix' }, [h('p', { 'class': 'note', style: 'text-align:center;margin-top:30px', text: 'نبحث عن أكواد بديلة…' })]);
+    main.appendChild(box);
+    altCodes(r, k, name).then(function (res) {
+      var i = 0, list = res.list, cur = res.cur;
+      function draw() {
+        box.innerHTML = '';
+        box.appendChild(h('div', { 'class': 'fixhead', html: (k ? keyArt(stdName(k), 46) : keyArt(name, 46)) + '<div><b>' + esc(title) + '</b><span>' + (cur ? 'الكود الحالي لا يعمل؟ جرّب البدائل واحدًا واحدًا.' : 'هذا الزر غير موجود في ريموتك: جرّب الأكواد وأضف الذي يعمل.') + '</span></div>' }));
+        if (cur) box.appendChild(h('button', { 'class': 'btn ghost', style: 'width:100%', html: ic('beam') + 'جرّب الكود الحالي', onclick: function () { sendCode(cur[1]); } }));
+        if (!list.length) {
+          box.appendChild(h('p', { 'class': 'note mt2', style: 'text-align:center', text: 'لا توجد أكواد بديلة لهذا الزر لجهازك في القاعدة. جرّب «تجربة موديل آخر من نفس العلامة» من قائمة الريموت، أو التعرّف التلقائي.' }));
+          return;
+        }
+        var alt = list[i];
+        var tb = h('button', { 'class': 'testbtn', html: ic('beam') + '<span>البديل ' + (i + 1) + ' من ' + list.length + '</span>' });
+        tb.addEventListener('click', function () { sendCode(alt.code); tested = true; });
+        box.appendChild(tb);
+        box.appendChild(h('p', { 'class': 'note', style: 'text-align:center', text: (alt.same ? 'من عائلة جهازك نفسه' : 'من موديلات العلامة نفسها') + ' · مستخدم في ' + alt.n + (alt.n === 1 ? ' موديل' : ' موديلات') }));
+        box.appendChild(h('div', { 'class': 'q' }, [
+          h('button', { 'class': 'btn ghost', html: 'لم يعمل، التالي ' + ic('fwd'), onclick: function () { i = (i + 1) % list.length; draw(); } }),
+          h('button', { 'class': 'btn okb', html: ic('check') + 'يعمل، احفظه', onclick: function () { keep(alt.code); } })
+        ]));
+        box.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', disabled: i === 0 ? true : null, html: ic('bk') + 'البديل السابق', onclick: function () { if (i > 0) { i--; draw(); } } }));
+      }
+      var tested = false;
+      function keep(code) {
+        if (cur) cur[1] = code;
+        else r.buttons.push([k ? stdName(k) : name, code]);
+        save();
+        toast('تم حفظ الزر «' + title + '»');
+        goBack();
+      }
+      draw();
+    }).catch(function () { box.innerHTML = ''; box.appendChild(h('p', { 'class': 'note', text: 'تعذّر تحميل البدائل.' })); });
+  }
 
   /* ---------------- automatic detection ---------------- */
   /* The phone can only send infrared, it cannot read anything back from the TV or AC. So detection fires the most
@@ -1322,6 +1493,7 @@
     { k: 'box', ar: 'تي في بوكس', art: 'box', cat: 'box', modes: [['box_pwr', 'الجهاز مُطفأ أو يعمل', 'سيعمل أو ينطفئ عند التعرّف', 'power', 'red']] },
     { k: 'fan', ar: 'مروحة', art: 'fan', cat: 'fan', modes: [['fan_pwr', 'المروحة مُطفأة أو تعمل', 'ستعمل أو تتوقف عند التعرّف', 'power', 'green']] }
   ];
+  var AUTO_OF = { tv: 'tv', ac: 'ac', rcv: 'rcv', sound: 'sound', amp: 'sound', proj: 'proj', box: 'box', fan: 'fan' };
   var THE = { tv: 'التلفاز', ac: 'المكيف', rcv: 'الرسيفر', sound: 'الجهاز', proj: 'البروجكتور', box: 'الجهاز', fan: 'المروحة' };
   function models(n) { return n <= 1 ? 'موديل واحد' : n === 2 ? 'موديلين' : n <= 10 ? n + ' موديلات' : n + ' موديلًا'; }
   function autoCat(k) { for (var i = 0; i < AUTO.length; i++) if (AUTO[i].k === k) return AUTO[i]; return AUTO[0]; }
@@ -1349,7 +1521,7 @@
     if (e._sig !== undefined) return e._sig;
     var s = null;
     if (e.c.indexOf('E:') === 0) { var q = e.c.split(':'); s = IR.acSignal(q[1], +q[2], { power: true, mode: 'cool', temp: 24, fan: 'auto', fresh: true }); }
-    else s = IR.signal(e.c);
+    else { var lv = IR.level(); IR.setLevel(0); try { s = IR.signal(e.c); } finally { IR.setLevel(lv); } } /* the scan is close-range: one frame per code keeps it fast */
     e._sig = s || null;
     return e._sig;
   }
@@ -1469,13 +1641,31 @@
     function finished() {
       st.running = false; st.phase = 'end';
       paint(null);
-      now.innerHTML = 'جرّبنا كل الأكواد المعروفة لهذا النوع.';
       ctl.innerHTML = '';
+      if (!st.deep) {
+        now.innerHTML = 'جرّبنا الأكواد الشائعة لهذا النوع.';
+        ctl.appendChild(h('p', { 'class': 'note', style: 'text-align:center', text: 'لم يستجب جهازك بعد؟ تابع في القاعدة الكاملة: كل الأكواد المعروفة من كل العلامات والأجهزة.' }));
+        ctl.appendChild(h('button', { 'class': 'btn pri', style: 'width:100%', html: ic('db') + 'متابعة في القاعدة الكاملة', onclick: goDeep }));
+        ctl.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', html: ic('list') + 'اختيار العلامة يدويًا', onclick: function () { replace(viewBrands, { cat: a.cat }); } }));
+        return;
+      }
+      now.innerHTML = 'جرّبنا كل الأكواد المعروفة لهذا النوع.';
       ctl.appendChild(h('p', { 'class': 'note', text: 'إذا لم يستجب الجهاز: اقترب منه، وتأكد أن الهاتف فيه منفذ أشعة وأن الجهاز موصول بالكهرباء، ثم أعد البحث. أو اختر العلامة بنفسك.' }));
       ctl.appendChild(h('div', { 'class': 'row' }, [
         h('button', { 'class': 'btn pri', html: ic('restore') + 'إعادة البحث', onclick: function () { st.i = 0; st.hist = []; st.phase = 'scan'; st.running = true; scanControls(); loop(); } }),
         h('button', { 'class': 'btn ghost', html: ic('list') + 'اختيار العلامة', onclick: function () { replace(viewBrands, { cat: a.cat }); } })
       ]));
+    }
+    function goDeep() {
+      ctl.innerHTML = '<p class="note" style="text-align:center">جارٍ تحميل القاعدة الكاملة…</p>';
+      json('db/scan/' + mode + '_all.json').then(function (d) {
+        if (st.phase === 'gone') return;
+        var more = d.list.filter(function (e) { return IR.supported(e.c); });
+        st.list = st.list.concat(more); st.deep = true;
+        st.phase = 'scan'; st.running = true;
+        layout(); paint(null); scanControls(); loop();
+        toast('أُضيف ' + more.length + ' كودًا من القاعدة الكاملة');
+      }).catch(function () { toast('تعذّر تحميل القاعدة الكاملة'); });
     }
     function responded(t, byBeep) {
       if (st.phase !== 'scan') return;
@@ -1609,7 +1799,13 @@
         if (!best) { toast('تعذّر تحميل الريموت'); return; }
         r.brand = niceBrand(fileBrand(best.f)) || brand;
         r.model = best.m[0];
-        r.buttons = best.bs;
+        var others = [];
+        refs.forEach(function (x) {
+          if (x[0] === best.f && best.m === (L.filter(function (y) { return y.f === x[0]; })[0] || { ms: [] }).ms[x[1]]) return;
+          var file = L.filter(function (y) { return y.f === x[0]; })[0]; if (!file || !file.ms[x[1]]) return;
+          others.push(file.ms[x[1]][1].filter(function (b) { return IR.supported(b[1]); }));
+        });
+        r.buttons = mergeFamily(best.bs, others);
         r.kind = isAc ? 'acfile' : cat(a.cat).kind;
         r.src = { brand: fileBrand(best.f), files: fids, conv: [], tabs: [] };
         done();
@@ -1620,6 +1816,10 @@
     json('db/scan/' + mode + '.json').then(function (d) {
       if (st.phase === 'gone') return;
       st.list = d.list.filter(function (e) { return e.c.indexOf('E:') === 0 || IR.supported(e.c); });
+      if (args.deep) return json('db/scan/' + mode + '_all.json').then(function (d2) { st.list = st.list.concat(d2.list.filter(function (e) { return IR.supported(e.c); })); st.deep = true; return d; });
+      return d;
+    }).then(function () {
+      if (st.phase === 'gone') return;
       paint(null);
       if (isAc) {
         window.onMic = function (ok, why) { st.micOk = !!ok; st.micWhy = ok ? '' : (why || 'error'); paintMic(); };
@@ -1691,6 +1891,7 @@
         });
         box.appendChild(l2);
       }
+      box.appendChild(h('div', { 'class': 'list mt2' }, [li('tile:plus:sky', 'إضافة تلفاز ذكي بعنوان IP', 'Samsung أو LG أو Roku إذا لم يظهر في البحث', null, manualTv)]));
       box.appendChild(h('div', { 'class': 'row mt2' }, [
         h('button', { 'class': 'btn ghost', html: ic('restore') + 'إعادة البحث', onclick: run }),
         h('button', { 'class': 'btn pri', html: ic('beam') + 'التعرّف بالأشعة', onclick: function () { replace(viewAuto); } })
@@ -1715,12 +1916,155 @@
     }
     run();
   }
+  function netType(g, d) {
+    var text = [d.manufacturer, d.model, d.name, d.server, d.type, d.desc].join(' ');
+    if (/roku/i.test(text)) return 'roku';
+    if (g && g.cat === 'tv' && g.brand === 'Samsung') return 'samsung';
+    if (g && g.cat === 'tv' && g.brand === 'LG') return 'lg';
+    return null;
+  }
   function openNetDevice(g, d) {
+    var t = netType(g, d);
+    if (t && TVNET.available()) {
+      openSheet(d.name || g.brand, h('div', { 'class': 'list' }, [
+        li('tile:wifi:green', 'التحكم عبر الواي فاي', 'بلا حدود للمسافة، من أي غرفة، ولا يحتاج منفذ أشعة', 'موصى به', function () { closeSheet(); addNetTv(t, d.ip, d); }),
+        li('tile:beam:violet', 'ريموت الأشعة', 'وجّه الهاتف نحو التلفاز (يحتاج منفذ أشعة في الهاتف)', null, function () { closeSheet(); irForNet(g, d); })
+      ]));
+      return;
+    }
+    irForNet(g, d);
+  }
+  function irForNet(g, d) {
     var c = cat(g.cat), b = null;
     brandsFor(c).forEach(function (x) { if (!b && x.name.toLowerCase() === g.brand.toLowerCase()) b = x; });
     if (!b) { toast('سنبحث عن ' + g.brand + ' في القائمة'); show(viewBrands, { cat: c.k }); return; }
     toast('الموديل: ' + (d.model || d.name || g.brand));
     show(viewMatch, { cat: c.k, brand: b.name, files: b.files, conv: b.conv, tabs: b.tabs, hint: [d.model, d.number, d.name].join(' ') });
+  }
+
+  /* ---------------- Wi-Fi control of smart TVs (no distance limit) ---------------- */
+  function netButtons(type) {
+    var K = TVNET.keys(type), out = [];
+    Object.keys(K.map).forEach(function (k) { out.push([stdName(k), 'NET:' + k]); });
+    Object.keys(K.extra).forEach(function (x) { out.push([K.extra[x][0], 'NET:' + x]); });
+    return out;
+  }
+  function brandKey(b) { return String(b || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  /* the infrared remote of the same TV, used when the Wi-Fi is not reachable (for example to switch the TV on) */
+  function irTwin(r) {
+    var b = brandKey(r.brand);
+    return S.remotes.filter(function (x) { return x !== r && !x.net && x.kind !== 'ac' && x.cat === r.cat && brandKey(x.brand) === b && (x.buttons || []).length; })[0] || null;
+  }
+  function netTwin(r) {
+    var b = brandKey(r.brand);
+    return S.remotes.filter(function (x) { return x !== r && x.net && x.cat === r.cat && brandKey(x.brand) === b; })[0] || null;
+  }
+  function irFallback(r, k) {
+    if (A && !IRINFO.has) return false;
+    var t = irTwin(r); if (!t) return false;
+    var b = null;
+    (t.buttons || []).forEach(function (x) { var c = canon(x[0]); if (!b && (c === k || (k === 'power' && c === 'power_on'))) b = x; });
+    return b ? transmit(IR.signal(b[1])) : false;
+  }
+  var NET_MSG = { off: 'التلفاز غير متاح على الشبكة: هل هو مطفأ أو على شبكة أخرى؟', denied: 'رفض التلفاز الاتصال. أعد الاقتران من قائمة الريموت.', timeout: 'لم تتم الموافقة على الاتصال على شاشة التلفاز.', pairing: 'اقبل طلب الاتصال الظاهر على شاشة التلفاز أولًا.' };
+  function netSend(r, k) {
+    if (!r || !r.net) return false;
+    var d = TVNET.get(r, save);
+    flashBeam();
+    if (S.set.haptic && A) try { A.vibrate(18); } catch (e) {}
+    if (!TVNET.available()) { if (!warnedPreview) { warnedPreview = true; toast('معاينة: التحكم عبر الواي فاي يعمل داخل التطبيق على الهاتف'); } return true; }
+    if (d.state === 'pairing') { toast(NET_MSG.pairing); return false; }
+    if (k === 'power' && d.state !== 'ready') {
+      if (d.state === 'off' || d.state === 'timeout' || d.state === 'denied') { netWake(r, d); return true; }
+      d.connect().then(function () { d.send('power'); }, function () { netWake(r, d); });
+      return true;
+    }
+    d.send(k).then(function (ok) {
+      if (!ok && !irFallback(r, k)) toast('هذا الزر لا يعمل في هذا التلفاز عبر الواي فاي');
+    }, function () {
+      if (irFallback(r, k)) toast('الواي فاي غير متاح: أُرسل الأمر بالأشعة');
+      else toast(NET_MSG[d.state] || NET_MSG.off);
+    });
+    return true;
+  }
+  /* the TV is off: wake it over the network (Wake-on-LAN) and with the infrared remote, then reconnect while it starts */
+  function netWake(r, d) {
+    var woke = TVNET.wake(r.net.mac), ir = irFallback(r, 'power');
+    toast(ir ? 'أُرسل أمر التشغيل بالأشعة' + (woke ? ' وعبر الشبكة' : '') : woke ? 'أُرسل أمر التشغيل عبر الشبكة…' : 'التلفاز مطفأ: شغّله أول مرة بريموته أو بريموت الأشعة، ثم يعمل هذا الريموت من أي مكان.');
+    [5000, 10000, 17000].forEach(function (t) { setTimeout(function () { if (d.state !== 'ready' && d.state !== 'pairing' && d.state !== 'connecting') d.connect().catch(function () {}); }, t); });
+  }
+  function netBar(r, entry) {
+    var d = TVNET.get(r, save), el = h('div', { 'class': 'netbar' });
+    var T = {
+      idle: ['wait', 'غير متصل بعد'], connecting: ['wait', 'جارٍ الاتصال بالتلفاز عبر الواي فاي…'], pairing: ['pair', 'اقبل طلب الاتصال على شاشة التلفاز'],
+      ready: ['ok', 'متصل عبر الواي فاي · بلا حدود للمسافة'], off: ['off', 'التلفاز مطفأ أو ليس على شبكتك'], timeout: ['off', 'لم تتم الموافقة على الاتصال'], denied: ['off', 'رفض التلفاز الاتصال']
+    };
+    function paint(st) {
+      var t = T[st] || T.idle, tw = irTwin(r);
+      el.className = 'netbar ' + t[0];
+      el.innerHTML = '';
+      el.appendChild(h('div', { 'class': 'nb1' }, [h('span', { 'class': 'dot' }), h('b', { text: t[1] }),
+        st === 'off' || st === 'timeout' || st === 'denied' || st === 'idle' ? h('button', { 'class': 'mini', html: ic('restore') + 'إعادة', onclick: function () {
+          if (st === 'denied' || st === 'timeout') { delete r.net.token; delete r.net.key; save(); }
+          d.connect().catch(function () {});
+        } }) : null]));
+      var tip = st === 'pairing' ? 'استخدم ريموت التلفاز (أو أزرار الأشعة هنا) للضغط على «سماح». يحدث هذا مرة واحدة فقط.'
+        : st === 'off' ? (r.net.mac || tw ? 'زر التشغيل يحاول تشغيل التلفاز' + (tw ? ' بالأشعة' : '') + (r.net.mac ? (tw ? ' وعبر الشبكة' : ' عبر الشبكة') : '') + '.' : 'شغّل التلفاز وتأكد أن الهاتف على شبكة الواي فاي نفسها.')
+        : st === 'ready' && !r.net.seen ? 'يعمل حتى لو لم توجّه الهاتف نحو التلفاز، ومن غرفة أخرى.' : '';
+      if (tip) el.appendChild(h('p', { text: tip }));
+      if (st === 'ready' && !r.net.seen) { r.net.seen = 1; save(); }
+      if (st === 'pairing' && tw && (!A || IRINFO.has)) {
+        var pad = h('div', { 'class': 'nbpad' });
+        [['right', ic('right')], ['ok', 'OK'], ['left', ic('left')]].forEach(function (x) { /* right-to-left row: the right arrow comes first */
+          var b = (tw.buttons || []).filter(function (y) { return canon(y[0]) === x[0]; })[0];
+          if (b) pad.appendChild(h('button', { html: x[1], onclick: function () { transmit(IR.signal(b[1])); } }));
+        });
+        if (pad.children.length) el.appendChild(pad);
+      }
+    }
+    var off = d.on(paint);
+    paint(d.state);
+    var prev = entry.leave;
+    entry.leave = function () { off(); if (prev) prev(); };
+    if (d.state !== 'ready' && d.state !== 'pairing' && d.state !== 'connecting') d.connect().catch(function () {});
+    return el;
+  }
+  function validIp(v) {
+    var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(v).trim());
+    if (!m || m.slice(1).some(function (x) { return +x > 255; })) return false;
+    var a = +m[1], b = +m[2];
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  function askIp(title, value, cb) {
+    ask(title, value || '192.168.1.', 'حفظ', function (v) {
+      v = v.replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); }).replace(/[,،]/g, '.').trim();
+      if (!validIp(v)) { toast('اكتب عنوانًا مثل 192.168.1.20 (تجده في إعدادات الشبكة في التلفاز)'); return; }
+      cb(v);
+    });
+  }
+  function manualTv() {
+    if (!TVNET.available()) { toast('يعمل داخل التطبيق على الهاتف'); return; }
+    openSheet('نوع التلفاز', h('div', { 'class': 'list' }, [
+      li('art:tv', 'Samsung', 'تلفزيونات Tizen الذكية (2016 وما بعدها)', null, function () { closeSheet(); setTimeout(function () { askIp('عنوان IP للتلفاز', '', function (ip) { addNetTv('samsung', ip, {}); }); }, 260); }),
+      li('art:tv', 'LG', 'تلفزيونات webOS الذكية', null, function () { closeSheet(); setTimeout(function () { askIp('عنوان IP للتلفاز', '', function (ip) { addNetTv('lg', ip, {}); }); }, 260); }),
+      li('art:box', 'Roku', 'أجهزة Roku وتلفزيونات Roku TV (TCL و Hisense وغيرها)', null, function () { closeSheet(); setTimeout(function () { askIp('عنوان IP للجهاز', '', function (ip) { addNetTv('roku', ip, {}); }); }, 260); })
+    ]));
+  }
+  function addNetTv(type, ip, d) {
+    toast('جارٍ التعرّف على التلفاز…');
+    TVNET.probe(type, ip).then(function (info) {
+      info = info || {};
+      var brand = type === 'roku' ? (info.vendor || 'Roku') : TVNET.types[type];
+      var nm = String(d.name || info.name || '').replace(/^\[[^\]]*\]\s*/, '').trim();
+      ask('سمِّ الجهاز', nm && nm.length < 26 ? nm : 'تلفاز ' + brand, 'حفظ', function (name) {
+        var r = { id: uid(), created: Date.now(), used: Date.now(), name: name, cat: 'tv', kind: 'tv', brand: brand, model: info.model || d.model || '',
+          net: { type: type, ip: ip, mac: info.mac || '' }, buttons: netButtons(type) };
+        if (type === 'samsung' && info.tokenAuth === false) r.net.port = 8001;
+        S.remotes.push(r); save();
+        while (stack.length > 1) { var e = stack.pop(); if (e.leave) e.leave(); }
+        show(viewRemote, { id: r.id });
+      });
+    });
   }
 
   function countBrands() {

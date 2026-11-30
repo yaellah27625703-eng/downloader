@@ -77,6 +77,8 @@ public class MainActivity extends Activity {
     private Vibrator vibrator;
     private final ExecutorService irThread = Executors.newSingleThreadExecutor();
     private final ExecutorService netThread = Executors.newSingleThreadExecutor();
+    private final ExecutorService tvPool = Executors.newCachedThreadPool();
+    private final Map<Integer, Ws> sockets = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile boolean listening = false;
     private Thread micThread;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -354,6 +356,112 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** opens a WebSocket to a smart TV on the home network; events come back as onWs(id, kind, text) */
+        @JavascriptInterface
+        public void wsOpen(final int id, final String url) {
+            final Ws ws = new Ws(url, new Ws.Listener() {
+                @Override
+                public void onOpen() {
+                    js("window.onWs&&onWs(" + id + ",'open','')");
+                }
+
+                @Override
+                public void onMessage(String text) {
+                    js("window.onWs&&onWs(" + id + ",'msg'," + JSONObject.quote(text) + ")");
+                }
+
+                @Override
+                public void onClose(String reason) {
+                    sockets.remove(id);
+                    js("window.onWs&&onWs(" + id + ",'close'," + JSONObject.quote(reason) + ")");
+                }
+            });
+            Ws old = sockets.put(id, ws);
+            if (old != null) old.close();
+            tvPool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    ws.run(3500);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean wsSend(int id, String text) {
+            Ws ws = sockets.get(id);
+            return ws != null && ws.send(text);
+        }
+
+        @JavascriptInterface
+        public void wsClose(int id) {
+            final Ws ws = sockets.remove(id);
+            if (ws != null) tvPool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    ws.close();
+                }
+            });
+        }
+
+        /** a plain HTTP request to a device on the home network (Roku keys, TV information); answers onHttp(id, status, body) */
+        @JavascriptInterface
+        public void http(final int id, final String method, final String url, final String body) {
+            tvPool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    int status = 0;
+                    String text = "";
+                    HttpURLConnection c = null;
+                    try {
+                        URL u = new URL(url);
+                        if (!"http".equals(u.getProtocol()) || !Ws.allowed(u.getHost())) throw new IllegalArgumentException("not local");
+                        c = (HttpURLConnection) u.openConnection();
+                        c.setConnectTimeout(2500);
+                        c.setReadTimeout(3000);
+                        c.setRequestMethod(method == null || method.isEmpty() ? "GET" : method);
+                        if (body != null && !body.isEmpty()) {
+                            c.setDoOutput(true);
+                            c.setRequestProperty("Content-Type", "application/json");
+                            OutputStream o = c.getOutputStream();
+                            o.write(body.getBytes(StandardCharsets.UTF_8));
+                            o.close();
+                        } else if ("POST".equals(method)) {
+                            c.setDoOutput(true);
+                            c.setFixedLengthStreamingMode(0);
+                            c.getOutputStream().close();
+                        }
+                        status = c.getResponseCode();
+                        InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+                        if (in != null) {
+                            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                            byte[] b = new byte[8192];
+                            int n;
+                            while ((n = in.read(b)) > 0 && bytes.size() < 262144) bytes.write(b, 0, n);
+                            in.close();
+                            text = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+                        }
+                    } catch (Exception e) {
+                        status = 0;
+                        text = String.valueOf(e.getMessage());
+                    } finally {
+                        if (c != null) c.disconnect();
+                    }
+                    js("window.onHttp&&onHttp(" + id + "," + status + "," + JSONObject.quote(text) + ")");
+                }
+            });
+        }
+
+        /** Wake-on-LAN: turns on a TV that allows it (Samsung "Power on with mobile", LG "Mobile TV on") */
+        @JavascriptInterface
+        public void wol(final String mac) {
+            tvPool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    wake(mac);
+                }
+            });
+        }
+
         @JavascriptInterface
         public void openUrl(final String url) {
             main.post(new Runnable() {
@@ -362,6 +470,45 @@ public class MainActivity extends Activity {
                     openExternal(Uri.parse(url));
                 }
             });
+        }
+    }
+
+    private void wake(String mac) {
+        String hex = mac == null ? "" : mac.replaceAll("[^0-9A-Fa-f]", "");
+        if (hex.length() != 12) return;
+        byte[] packet = new byte[102];
+        for (int i = 0; i < 6; i++) packet[i] = (byte) 0xFF;
+        for (int r = 0; r < 16; r++)
+            for (int i = 0; i < 6; i++) packet[6 + r * 6 + i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        List<InetAddress> targets = new ArrayList<>();
+        try {
+            targets.add(InetAddress.getByName("255.255.255.255"));
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            android.net.DhcpInfo dh = wm != null ? wm.getDhcpInfo() : null;
+            if (dh != null && dh.ipAddress != 0 && dh.netmask != 0) {
+                int bc = (dh.ipAddress & dh.netmask) | ~dh.netmask;
+                targets.add(InetAddress.getByAddress(new byte[]{(byte) bc, (byte) (bc >> 8), (byte) (bc >> 16), (byte) (bc >> 24)}));
+            }
+        } catch (Exception ignored) {
+        }
+        DatagramSocket sock = null;
+        try {
+            sock = new DatagramSocket();
+            sock.setBroadcast(true);
+            for (int round = 0; round < 3; round++) {
+                for (InetAddress a : targets) {
+                    for (int port : new int[]{9, 7}) {
+                        try {
+                            sock.send(new DatagramPacket(packet, packet.length, a, port));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                Thread.sleep(100);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (sock != null) sock.close();
         }
     }
 
@@ -625,6 +772,9 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         irThread.shutdownNow();
         netThread.shutdownNow();
+        for (Ws ws : sockets.values()) ws.close();
+        sockets.clear();
+        tvPool.shutdownNow();
         stopMic();
         if (web != null) {
             web.destroy();

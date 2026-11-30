@@ -116,6 +116,72 @@ for (const [mode, cfg] of Object.entries(MODES)) {
 }
 console.log('scan lists', summary.join(' '));
 
+/* deep lists: every other distinct test code in the whole database (all device types, all brands), so a device
+   missing from the common lists can still be found: <mode>_all.json */
+const allFiles = [];
+for (const arr of Object.values(index.cats)) for (const r of arr) allFiles.push([r[0], r[1]]);
+for (const r of index.conv) allFiles.push([r[0], r[1]]);
+const deepSummary = [];
+for (const [mode, cfg] of Object.entries(MODES)) {
+  const main = JSON.parse(fs.readFileSync(path.join(db, 'scan', mode + '.json'), 'utf8')).list;
+  const have = new Set();
+  for (const e of main) {
+    const sg = e.c.indexOf('E:') === 0 ? null : IR.signal(e.c);
+    if (sg) have.add(/^RC[56]/.test(e.c) ? e.c : keyOfPattern(sg.pattern));
+  }
+  const byKey = new Map();
+  for (const [brand, fid] of allFiles) {
+    brandFile(fid).forEach((m, i) => {
+      if (cfg.ac && !/air ?con|conditioner|(^|[^a-z])a\/?c([^a-z]|$)|klima|clim|split|aircon|cool|heat/i.test(m[0] + ' ' + brand)) return;
+      const buttons = m[1].filter(b => IR.supported(b[1]));
+      const b = findBtn(buttons, cfg.keys);
+      if (!b || /service|factory|svc/i.test(m[0])) return;
+      let k;
+      if (/^RC[56]/.test(b[1])) k = b[1];
+      else { const sg = IR.signal(b[1]); if (!sg) return; k = keyOfPattern(sg.pattern); }
+      if (have.has(k)) return;
+      let e = byKey.get(k);
+      if (!e) { e = { c: b[1], b: [], n: 0, r: [] }; byKey.set(k, e); }
+      if (e.b.indexOf(brand) < 0 && e.b.length < 8) e.b.push(brand);
+      e.n++;
+      if (e.r.length < 8) e.r.push([fid, i]);
+    });
+  }
+  const list = Array.from(byKey.values()).sort((a, b) => b.n - a.n).map(e => ({ c: e.c, w: e.n, b: e.b, n: e.n, r: e.r }));
+  fs.writeFileSync(path.join(db, 'scan', mode + '_all.json'), JSON.stringify({ v: 1, mode: mode + '_all', list }));
+  deepSummary.push(mode + '_all:' + list.length);
+}
+console.log('deep lists', deepSummary.join(' '));
+
+/* families: protocol + device address -> models (most buttons first), to repair or add single buttons */
+const fams = new Map();
+for (const [brand, fid] of allFiles) {
+  brandFile(fid).forEach((m, i) => {
+    const count = {};
+    let best = null;
+    for (const b of m[1]) {
+      if (!IR.supported(b[1])) continue;
+      const f = IR.fam(b[1]);
+      if (!f) continue;
+      count[f] = (count[f] || 0) + 1;
+      if (!best || count[f] > count[best]) best = f;
+    }
+    if (!best || count[best] < 2) return;
+    if (!fams.has(best)) fams.set(best, []);
+    fams.get(best).push([fid, i, m[1].length]);
+  });
+}
+const famOut = {};
+let famModels = 0;
+for (const [f, list] of fams) {
+  if (list.length < 2) continue;
+  list.sort((a, b) => b[2] - a[2]);
+  famOut[f] = list.slice(0, 120).map(x => [x[0], x[1]]);
+  famModels += famOut[f].length;
+}
+fs.writeFileSync(path.join(db, 'fam.json'), JSON.stringify(famOut));
+console.log('families', Object.keys(famOut).length, 'models', famModels);
+
 /* same idea as IR.key(), from a ready pattern */
 function keyOfPattern(p) {
   const i = p[0] > 2000 ? 2 : 0, marks = [], spaces = [];

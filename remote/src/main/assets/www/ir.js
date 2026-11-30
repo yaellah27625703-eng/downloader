@@ -91,11 +91,11 @@ var IR = (function () {
         d[3] = (g2 & 15) | ((cmd & 15) << 4);
         d[4] = (id << 6) | (cmd >>> 4);
         d[5] = d[2] ^ d[3] ^ d[4];
-        return { freq: 38000, frames: [pdFrame(KAS_T, bytesLSB(d), KAS_U)], gap: 74000 };
+        return { freq: 37000, frames: [pdFrame(KAS_T, bytesLSB(d), KAS_U)], gap: 74000 };
       }
       case 'RCA':
         fieldLSB(b, a & 15, 4); fieldLSB(b, c & 255, 8); fieldLSB(b, (~a) & 15, 4); fieldLSB(b, (~c) & 255, 8);
-        return { freq: 38000, frames: [pdFrame(RCA_T, b, 500)], gap: 8000 };
+        return { freq: 56000, frames: [pdFrame(RCA_T, b, 500)], gap: 8000 };
       case 'Pioneer': {
         b = bytesLSB([a, ~a, c, ~c]);
         var fp = pdFrame(PIO_T, b, 500);
@@ -103,6 +103,28 @@ var IR = (function () {
       }
     }
     return null;
+  }
+
+  /* Sending strength. 0: the minimum a decoder needs. 1 (default): like a real short key press - the protocol's own
+     repeats (NEC repeat codes, a second frame with the same toggle bit, Sony's three frames), so a frame lost at a
+     distance is not fatal and a key press is never counted twice. 2: longest press, for the far end of a room. */
+  var level = 1;
+  function setLevel(l) { level = l === 0 || l === 2 ? l : 1; }
+  function boost(proto, e) {
+    var f = e.frames[0], k, extra = 0;
+    if (/^NEC/.test(proto)) { extra = level === 0 ? 0 : level === 1 ? 2 : 4; for (k = 0; k < extra; k++) e.frames.push(e.repeat); return e; }
+    if (/^SIRC/.test(proto)) { e.frames = []; extra = level === 2 ? 5 : 3; for (k = 0; k < extra; k++) e.frames.push(f); return e; }
+    if (proto === 'Pioneer') { e.frames = []; extra = level === 2 ? 3 : 2; for (k = 0; k < extra; k++) e.frames.push(f); return e; }
+    extra = level === 0 ? 0 : level === 1 ? 1 : 2;
+    if (proto === 'Kaseikyo' || proto === 'RCA' || proto === 'Samsung32' || /^RC[56]/.test(proto)) for (k = 0; k < extra; k++) e.frames.push(f);
+    return e;
+  }
+  /* an idempotent command (an AC state) sent twice for reliability, when it fits in Android's 2 s limit */
+  function twice(sg, gap) {
+    if (!sg || level === 0) return sg;
+    var t = 0; for (var i = 0; i < sg.pattern.length; i++) t += sg.pattern[i];
+    if (2 * t + gap > 1900000) return sg;
+    return { freq: sg.freq, pattern: sg.pattern.concat([gap], sg.pattern) };
   }
 
   /* Build one transmit pattern (all frames, gaps between them), capped at 2 s as Android requires. */
@@ -158,7 +180,7 @@ var IR = (function () {
     var s = sig.split(':');
     var e = encode(s[0], parseInt(s[1], 16), parseInt(s[2], 16));
     if (!e) return null;
-    return { freq: e.freq, pattern: toPattern(e) };
+    return { freq: e.freq, pattern: toPattern(boost(s[0], e)) };
   }
   function supported(sig) {
     if (!sig) return false;
@@ -403,6 +425,37 @@ var IR = (function () {
     for (var k = 0; k < spaces.length; k++) out += (marks[k] > 1.6 * mm ? 2 : 0) + (spaces[k] > 1.6 * ms ? 1 : 0);
     return out;
   }
+  /* Device family = protocol + device address: codes of one family drive the same device, whatever the model.
+     Raw captures of NEC and Samsung frames are decoded so they join their family too. */
+  function famPattern(p) {
+    if (!p || p.length < 66 || p[0] < 3500) return null;
+    var hs = p[1], kind = p[0] > 7000 && hs > 3500 && hs < 5500 ? 'N' : p[0] > 3500 && p[0] < 5500 && hs > 3500 && hs < 5500 ? 'S' : null;
+    if (!kind) return null;
+    var bits = [];
+    for (var i = 2; i + 1 < p.length && bits.length < 32; i += 2) {
+      if (p[i] > 1200) return null;
+      bits.push(p[i + 1] > 1100 ? 1 : 0);
+    }
+    if (bits.length < 32) return null;
+    var b0 = 0, b1 = 0, b2 = 0, b3 = 0;
+    for (var k = 0; k < 8; k++) { b0 |= bits[k] << k; b1 |= bits[8 + k] << k; b2 |= bits[16 + k] << k; b3 |= bits[24 + k] << k; }
+    if ((b2 ^ b3) !== 255) return null;
+    if (kind === 'S') return b0 === b1 ? 'S:' + b0.toString(16) : null;
+    return 'N:' + ((b0 ^ b1) === 255 ? b0.toString(16) : (b0 | (b1 << 8)).toString(16));
+  }
+  function fam(code) {
+    if (!code) return null;
+    var q = code.split(':'), p = q[0];
+    if (p === 'R' || p === 'S') { var sg = signal(code); return sg ? famPattern(sg.pattern) : null; }
+    var a = parseInt(q[1], 16);
+    if (isNaN(a)) return null;
+    if (p === 'NEC') return 'N:' + (a & 255).toString(16);
+    if (p === 'NECext') return 'N:' + ((((a >> 8) & 255) ^ (a & 255)) === 255 ? (a & 255) : a).toString(16);
+    if (p === 'Samsung32') return 'S:' + (a & 255).toString(16);
+    if (p === 'RC5X') return 'RC5:' + a.toString(16);
+    return p + ':' + a.toString(16);
+  }
+
   /* default "on" state used to test an AC table: cooling, 24 °C, automatic fan */
   function tabDefault(T) {
     var fan = T.fans.filter(function (f) { return /auto/i.test(f); })[0] || T.fans[0];
@@ -423,6 +476,7 @@ var IR = (function () {
 
   return {
     norm: norm, canon: canon, key: key, tabDefault: tabDefault, burst: burst, duration: duration,
+    setLevel: setLevel, level: function () { return level; }, twice: twice, fam: fam, famPattern: famPattern,
     tabCode: tabCode, tabSignal: tabSignal,
     encode: encode, toPattern: toPattern, signal: signal, supported: supported,
     parseFlipper: parseFlipper, parsePronto: parsePronto,

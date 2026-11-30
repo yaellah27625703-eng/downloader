@@ -308,3 +308,30 @@ html.light .autocard{background:linear-gradient(135deg,rgba(124,108,255,.14),rgb
 
 /* mixed Arabic/Latin names: each line takes the direction of its own text, kept right-aligned */
 .li .t b,.li .t span,.dev b,.dev span,.model,#bar h1 small{unicode-bidi:plaintext;text-align:right}
+
+/* repair */
+.k.missing{opacity:.5;border:1.5px dashed var(--line);background:transparent;box-shadow:none}
+.fix{display:flex;flex-direction:column;gap:12px}
+.fixhead{display:flex;align-items:center;gap:12px;background:var(--s1);border-radius:var(--r);padding:12px 14px}
+.fixhead b{display:block;font-size:16px}
+.fixhead span{display:block;font-size:12.5px;color:var(--tx2)}
+.fixhead .tile{width:46px;height:46px}
+
+/* Wi-Fi remote status */
+.netbar{background:var(--s1);border-radius:var(--r);padding:10px 14px;margin:2px 0 12px;border:1px solid var(--line)}
+.netbar .nb1{display:flex;align-items:center;gap:10px}
+.netbar .nb1 b{flex:1;font-size:13.5px;font-weight:700}
+.netbar .dot{width:10px;height:10px;border-radius:50%;background:#f5b941;box-shadow:0 0 0 4px rgba(245,185,65,.16);flex:none}
+.netbar.wait .dot{animation:nbp 1.1s ease-in-out infinite}
+.netbar.ok .dot{background:#2fd08f;box-shadow:0 0 0 4px rgba(47,208,143,.18)}
+.netbar.off .dot{background:#ff6b6b;box-shadow:0 0 0 4px rgba(255,107,107,.16)}
+.netbar.pair{border-color:#8d7bff}
+.netbar.pair .dot{background:#8d7bff;box-shadow:0 0 0 4px rgba(141,123,255,.2);animation:nbp 1.1s ease-in-out infinite}
+.netbar p{margin:6px 20px 0 0;font-size:12.5px;color:var(--tx2);line-height:1.6}
+.netbar .mini{display:flex;align-items:center;gap:4px;border:0;border-radius:99px;padding:6px 12px;background:var(--s2);color:var(--tx);font:inherit;font-size:12.5px;font-weight:700}
+.netbar .mini svg{width:15px;height:15px}
+.nbpad{display:flex;gap:8px;justify-content:center;margin-top:10px}
+.nbpad button{min-width:64px;height:44px;border:0;border-radius:14px;background:var(--s2);color:var(--tx);font:inherit;font-weight:800;display:grid;place-items:center}
+.nbpad button svg{width:22px;height:22px}
+@keyframes nbp{50%{opacity:.35}}
+.banner .lnk{color:var(--ac,#8d7bff);text-decoration:underline;cursor:pointer}
