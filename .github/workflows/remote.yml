@@ -1,0 +1,64 @@
+name: Build Remote APK
+
+# Vadila Remote (infrared remote control). The remote-code database is generated here from
+# Flipper-IRDB (CC0), pinned to the commit the app was tested with.
+on:
+  push:
+    paths:
+      - "remote/**"
+      - ".github/workflows/remote.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Remote-code database (Flipper-IRDB)
+        run: |
+          set -eo pipefail
+          mkdir irdb
+          git -C irdb init -q
+          git -C irdb remote add origin https://github.com/Lucaslhm/Flipper-IRDB.git
+          git -C irdb fetch -q --depth 1 origin d126fb1b6f1e114c52b4a8c19839ea65e3a9c24d
+          git -C irdb checkout -q FETCH_HEAD
+          python3 remote/tools/build_db.py irdb remote/src/main/assets/www/db 2>&1 | tee build.log
+          du -sh remote/src/main/assets/www/db | tee -a build.log
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew -p remote assembleRelease --no-daemon --stacktrace 2>&1 | tee -a build.log
+          cp remote/build/outputs/apk/release/*.apk VadilaRemote.apk
+          ls -la VadilaRemote.apk
+
+      - name: Publish build log on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: remote-failed-${{ github.run_number }}
+          name: Remote failed build ${{ github.run_number }}
+          files: build.log
+          prerelease: true
+          make_latest: false
+
+      - name: Publish release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: remote-${{ github.run_number }}
+          name: ريموت الفضيلة - الإصدار ${{ github.run_number }}
+          body: حمّل ملف VadilaRemote.apk من الأسفل وثبّته على هاتفك. يحتاج هاتفًا فيه منفذ أشعة تحت الحمراء (IR).
+          files: VadilaRemote.apk
+          make_latest: false

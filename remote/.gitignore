@@ -1,0 +1,3 @@
+build/
+# generated in CI from Flipper-IRDB by tools/build_db.py
+src/main/assets/www/db/

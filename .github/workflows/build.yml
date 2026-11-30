@@ -6,6 +6,8 @@ on:
       - "assistant/**"
       - ".github/workflows/assistant.yml"
       - ".github/workflows/devkit.yml"
+      - "remote/**"
+      - ".github/workflows/remote.yml"
   workflow_dispatch:
 
 permissions:

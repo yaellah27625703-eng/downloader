@@ -1,0 +1,315 @@
+/* Vadila Remote — infrared signal engine (protocol encoders, file parsers, air-conditioner state engines).
+   Pure functions: no DOM, works in the app's WebView and in node for tests.
+   Patterns are arrays of microseconds: mark, space, mark, ... (always starting with a mark). */
+var IR = (function () {
+  'use strict';
+
+  function fieldLSB(out, value, n) { for (var i = 0; i < n; i++) out.push((Math.floor(value / Math.pow(2, i)) & 1)); }
+  function fieldMSB(out, value, n) { for (var i = n - 1; i >= 0; i--) out.push((Math.floor(value / Math.pow(2, i)) & 1)); }
+  function bytesLSB(bytes) { var o = []; for (var i = 0; i < bytes.length; i++) fieldLSB(o, bytes[i] & 255, 8); return o; }
+  function bytesMSB(bytes) { var o = []; for (var i = 0; i < bytes.length; i++) fieldMSB(o, bytes[i] & 255, 8); return o; }
+
+  /* pulse-distance / pulse-width frame: header, one (mark,space) per bit, optional stop mark */
+  function pdFrame(t, bits, stop) {
+    var p = [];
+    if (t.hm) { p.push(t.hm, t.hs); }
+    for (var i = 0; i < bits.length; i++) {
+      if (bits[i]) p.push(t.m1, t.s1); else p.push(t.m0, t.s0);
+    }
+    if (stop) p.push(stop); else p.pop(); // pulse-width codes end on the last mark
+    return p;
+  }
+  /* Manchester: list of [level, duration] half-bits -> merged pattern starting with a mark */
+  function merge(levels) {
+    var p = [], cur = null, acc = 0;
+    for (var i = 0; i < levels.length; i++) {
+      var l = levels[i][0], d = levels[i][1];
+      if (l === cur) acc += d; else { if (cur !== null) p.push([cur, acc]); cur = l; acc = d; }
+    }
+    if (cur !== null) p.push([cur, acc]);
+    while (p.length && !p[0][0]) p.shift();
+    while (p.length && !p[p.length - 1][0]) p.pop();
+    return p.map(function (x) { return x[1]; });
+  }
+
+  var NEC_T = { hm: 9000, hs: 4500, m1: 560, s1: 1690, m0: 560, s0: 560 };
+  var SAM_T = { hm: 4500, hs: 4500, m1: 550, s1: 1650, m0: 550, s0: 550 };
+  var KAS_U = 432, KAS_T = { hm: 8 * KAS_U, hs: 4 * KAS_U, m1: KAS_U, s1: 3 * KAS_U, m0: KAS_U, s0: KAS_U };
+  var SIRC_T = { hm: 2400, hs: 600, m1: 1200, s1: 600, m0: 600, s0: 600 };
+  var RCA_T = { hm: 4000, hs: 4000, m1: 500, s1: 2000, m0: 500, s0: 1000 };
+  var PIO_T = { hm: 8500, hs: 4225, m1: 500, s1: 1500, m0: 500, s0: 500 };
+
+  var state = { rc5: 0, rc6: 0 };
+
+  /* Encode a parsed (protocol, address, command) signal as in Flipper .ir files.
+     Returns {freq, frames:[pattern...], gap} or null when the protocol is unknown. */
+  function encode(proto, a, c) {
+    a = a >>> 0; c = c >>> 0;
+    var b = [];
+    switch (proto) {
+      case 'NEC':
+        b = bytesLSB([a, ~a, c, ~c]);
+        return { freq: 38000, frames: [pdFrame(NEC_T, b, 560)], gap: 40000, repeat: [9000, 2250, 560], period: 110000 };
+      case 'NECext':
+        b = bytesLSB([a, a >>> 8, c, c >>> 8]);
+        return { freq: 38000, frames: [pdFrame(NEC_T, b, 560)], gap: 40000, repeat: [9000, 2250, 560], period: 110000 };
+      case 'NEC42':
+        fieldLSB(b, a & 0x1FFF, 13); fieldLSB(b, (~a) & 0x1FFF, 13); fieldLSB(b, c & 255, 8); fieldLSB(b, (~c) & 255, 8);
+        return { freq: 38000, frames: [pdFrame(NEC_T, b, 560)], gap: 40000, repeat: [9000, 2250, 560], period: 110000 };
+      case 'NEC42ext':
+        fieldLSB(b, a & 0x3FFFFFF, 26); fieldLSB(b, c & 0xFFFF, 16);
+        return { freq: 38000, frames: [pdFrame(NEC_T, b, 560)], gap: 40000, repeat: [9000, 2250, 560], period: 110000 };
+      case 'Samsung32':
+        b = bytesLSB([a, a, c, ~c]);
+        return { freq: 38000, frames: [pdFrame(SAM_T, b, 550)], gap: 46000, period: 108000 };
+      case 'RC5': case 'RC5X': {
+        var t = state.rc5 ^= 1, bits = [1, proto === 'RC5' ? 1 : 0, t];
+        fieldMSB(bits, a & 31, 5); fieldMSB(bits, c & 63, 6);
+        var lv = [];
+        bits.forEach(function (x) { if (x) { lv.push([0, 888], [1, 888]); } else { lv.push([1, 888], [0, 888]); } });
+        return { freq: 36000, frames: [merge(lv)], gap: 89000, period: 113778 };
+      }
+      case 'RC6': {
+        var t6 = state.rc6 ^= 1, lv6 = [[1, 2666], [0, 889]];
+        var add = function (x, d) { if (x) lv6.push([1, d], [0, d]); else lv6.push([0, d], [1, d]); };
+        add(1, 444); add(0, 444); add(0, 444); add(0, 444); add(t6, 888);
+        var ab = []; fieldMSB(ab, a & 255, 8); fieldMSB(ab, c & 255, 8);
+        ab.forEach(function (x) { add(x, 444); });
+        return { freq: 36000, frames: [merge(lv6)], gap: 83000, period: 106000 };
+      }
+      case 'SIRC': case 'SIRC15': case 'SIRC20': {
+        var n = proto === 'SIRC' ? 5 : proto === 'SIRC15' ? 8 : 13;
+        fieldLSB(b, c & 127, 7); fieldLSB(b, a & (Math.pow(2, n) - 1), n);
+        var f = pdFrame(SIRC_T, b, 0);
+        return { freq: 40000, frames: [f, f, f], period: 45000 };
+      }
+      case 'Kaseikyo': {
+        var id = (a >>> 24) & 3, vendor = (a >>> 8) & 0xFFFF, g1 = (a >>> 4) & 15, g2 = a & 15, cmd = c & 0x3FF;
+        var d = [vendor & 255, vendor >>> 8, 0, 0, 0, 0];
+        var vp = d[0] ^ d[1]; vp = (vp & 15) ^ (vp >>> 4);
+        d[2] = (vp & 15) | (g1 << 4);
+        d[3] = (g2 & 15) | ((cmd & 15) << 4);
+        d[4] = (id << 6) | (cmd >>> 4);
+        d[5] = d[2] ^ d[3] ^ d[4];
+        return { freq: 38000, frames: [pdFrame(KAS_T, bytesLSB(d), KAS_U)], gap: 74000 };
+      }
+      case 'RCA':
+        fieldLSB(b, a & 15, 4); fieldLSB(b, c & 255, 8); fieldLSB(b, (~a) & 15, 4); fieldLSB(b, (~c) & 255, 8);
+        return { freq: 38000, frames: [pdFrame(RCA_T, b, 500)], gap: 8000 };
+      case 'Pioneer': {
+        b = bytesLSB([a, ~a, c, ~c]);
+        var fp = pdFrame(PIO_T, b, 500);
+        return { freq: 40000, frames: [fp, fp], gap: 26000 };
+      }
+    }
+    return null;
+  }
+
+  /* Build one transmit pattern (all frames, gaps between them), capped at 2 s as Android requires. */
+  function toPattern(enc) {
+    var p = [];
+    enc.frames.forEach(function (fr, i) {
+      if (i > 0) {
+        var gap = enc.gap || 0;
+        if (enc.period) { var len = 0; enc.frames[i - 1].forEach(function (x) { len += x; }); gap = Math.max(enc.gap || 0, enc.period - len); }
+        p.push(gap);
+      }
+      for (var j = 0; j < fr.length; j++) p.push(fr[j]);
+    });
+    return clamp(p);
+  }
+  function clamp(p) {
+    var out = [], tot = 0;
+    for (var i = 0; i < p.length; i++) {
+      var v = Math.max(1, Math.round(p[i]));
+      if (tot + v > 1950000) break;
+      out.push(v); tot += v;
+    }
+    if (out.length % 2 === 0) out.pop(); // end on a mark
+    return out;
+  }
+
+  /* Compact signal string stored in the database / remotes:
+     "NECext:BF00:12ED"  (protocol:address hex:command hex, Flipper semantics)
+     "R:38000:9024,4512,..." (raw) */
+  function signal(sig) {
+    if (!sig) return null;
+    if (sig.charAt(0) === 'R' && sig.charAt(1) === ':') {
+      var i = sig.indexOf(':', 2), freq = parseInt(sig.substring(2, i), 10) || 38000;
+      var d = sig.substring(i + 1).split(',').map(function (x) { return parseInt(x, 10); }).filter(function (x) { return x > 0; });
+      return { freq: freq, pattern: clamp(d) };
+    }
+    var s = sig.split(':');
+    var e = encode(s[0], parseInt(s[1], 16), parseInt(s[2], 16));
+    if (!e) return null;
+    return { freq: e.freq, pattern: toPattern(e) };
+  }
+  function supported(sig) {
+    if (!sig) return false;
+    if (sig.indexOf('R:') === 0 || sig.indexOf('AC:') === 0) return true;
+    return /^(NEC|NECext|NEC42|NEC42ext|Samsung32|RC5|RC5X|RC6|SIRC|SIRC15|SIRC20|Kaseikyo|RCA|Pioneer):/.test(sig);
+  }
+
+  /* ---------- file formats ---------- */
+  function le(hex) {
+    var bs = String(hex || '').trim().split(/\s+/), v = 0;
+    for (var i = 0; i < bs.length && i < 4; i++) v += (parseInt(bs[i], 16) & 255) * Math.pow(2, 8 * i);
+    return v;
+  }
+  /* Flipper Zero .ir text -> [[name, sig], ...] */
+  function parseFlipper(text) {
+    var out = [], cur = {};
+    function flush() {
+      if (cur.name && cur.type) {
+        var sig = null;
+        if (cur.type === 'parsed' && cur.protocol) sig = cur.protocol + ':' + le(cur.address).toString(16).toUpperCase() + ':' + le(cur.command).toString(16).toUpperCase();
+        else if (cur.type === 'raw' && cur.data) {
+          var d = cur.data.trim().split(/\s+/).map(function (x) { return Math.round(parseFloat(x)); }).filter(function (x) { return x > 0; });
+          if (d.length >= 4) sig = 'R:' + (Math.round(parseFloat(cur.frequency)) || 38000) + ':' + d.join(',');
+        }
+        if (sig) out.push([String(cur.name).trim().slice(0, 40), sig]);
+      }
+      cur = {};
+    }
+    String(text).split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line || line.charAt(0) === '#') { flush(); return; }
+      var k = line.indexOf(':'); if (k < 0) return;
+      var key = line.slice(0, k).trim().toLowerCase(), val = line.slice(k + 1).trim();
+      if (key === 'name' && cur.name) flush();
+      if (key === 'data' && cur.data) { cur.data += ' ' + val; return; }
+      cur[key] = val;
+    });
+    flush();
+    return out;
+  }
+  /* Pronto hex (learned, 0000 type) -> sig string */
+  function parsePronto(text) {
+    var w = String(text).trim().split(/[\s,]+/).filter(Boolean).map(function (x) { return parseInt(x, 16); });
+    if (w.length < 6 || w[0] !== 0 || w.some(isNaN)) return null;
+    var period = w[1] * 0.241246, freq = Math.round(1000000 / period);
+    var n1 = w[2], n2 = w[3], body = w.slice(4);
+    if (body.length < 2 * (n1 + n2)) return null;
+    var seq = body.slice(0, 2 * (n1 > 0 ? n1 : n2));
+    if (n1 > 0 && n2 > 0) seq = body.slice(0, 2 * (n1 + n2));
+    else if (n1 === 0) seq = body.slice(0, 2 * n2);
+    var d = seq.map(function (x) { return Math.round(x * period); });
+    return 'R:' + freq + ':' + d.join(',');
+  }
+
+  /* ---------- air conditioners (full state) ---------- */
+  function rev8(x) { var r = 0; for (var i = 0; i < 8; i++) if (x & (1 << i)) r |= 1 << (7 - i); return r; }
+  function inv(x) { return (~x) & 255; }
+  var COOLIX_TEMP = [0, 1, 3, 2, 6, 7, 5, 4, 12, 13, 9, 8, 10, 11]; // 17..30 °C
+
+  /* s = {power, mode:'cool|heat|dry|fan|auto', temp, fan:'auto|low|med|high', fresh(LG: turning on)} */
+  var AC = {
+    coolix: {
+      name: 'Coolix', min: 17, max: 30,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        if (!s.power) return [0xB2, 0x7B, 0xE0];
+        var m = { cool: 0, dry: 1, auto: 2, heat: 3, fan: 1 }[s.mode];
+        var f = { auto: 5, low: 4, med: 2, high: 1 }[s.fan];
+        if (s.mode === 'auto' || s.mode === 'dry') f = 0;
+        var t = s.mode === 'fan' ? 14 : COOLIX_TEMP[Math.min(30, Math.max(17, s.temp)) - 17];
+        return [0xB2, (f << 5) | 0x1F, (t << 4) | (m << 2)];
+      },
+      extra: { swing: [0xB2, 0x6B, 0xE0], swing_step: [0xB2, 0x0F, 0xE0] },
+      frames: function (b) {
+        var bits = [];
+        b.forEach(function (x) { fieldMSB(bits, x, 8); fieldMSB(bits, inv(x), 8); });
+        var f = pdFrame({ hm: 4450, hs: 4400, m1: 560, s1: 1600, m0: 560, s0: 540 }, bits, 560);
+        return f.concat([5200], f);
+      }
+    },
+    midea: {
+      name: 'Midea', min: 17, max: 30,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        var m = { cool: 0, dry: 1, auto: 2, heat: 3, fan: 4 }[s.mode];
+        var f = { auto: 0, low: 1, med: 2, high: 3 }[s.fan];
+        var t = Math.min(30, Math.max(17, s.temp)) - 17;
+        return AC.midea.sum([0xA1, (s.power ? 0x80 : 0) | (f << 3) | m, 0x40 | t, 0xFF, 0xFF]);
+      },
+      sum: function (b5) {
+        var sum = 0; for (var i = 0; i < 5; i++) sum += rev8(b5[i]);
+        return b5.concat([rev8((256 - (sum & 255)) & 255)]);
+      },
+      extra: { swing: [0xA2, 0x01, 0xFF, 0xFF, 0xFF, 0x7C], light: [0xA2, 0x08, 0xFF, 0xFF, 0xFF, 0x75] },
+      frames: function (b) {
+        var t = { hm: 4450, hs: 4400, m1: 560, s1: 1600, m0: 560, s0: 540 };
+        var f1 = pdFrame(t, bytesMSB(b), 560), f2 = pdFrame(t, bytesMSB(b.map(inv)), 560);
+        return f1.concat([5200], f2);
+      }
+    },
+    gree: {
+      name: 'Gree', min: 16, max: 30,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        var m = { auto: 0, cool: 1, dry: 2, fan: 3, heat: 4 }[s.mode];
+        var f = { auto: 0, low: 1, med: 2, high: 3 }[s.fan];
+        var t = Math.min(30, Math.max(16, s.temp)) - 16;
+        var b = [0, 0, 0, 0x50, 0, 0x20, 0, 0];
+        b[0] = m | (s.power ? 8 : 0) | (f << 4) | (s.swing ? 0x40 : 0);
+        b[1] = t;
+        b[2] = (s.light === false ? 0 : 0x20) | (s.turbo ? 0x10 : 0);
+        b[4] = s.swing ? 1 : 0;
+        return AC.gree.sum(b);
+      },
+      sum: function (b) {
+        var sum = 10, i;
+        for (i = 0; i < 4; i++) sum += b[i] & 15;
+        for (i = 4; i < 7; i++) sum += b[i] >> 4;
+        b[7] = (b[7] & 15) | ((sum & 15) << 4);
+        return b;
+      },
+      frames: function (b) {
+        var t = { hm: 9000, hs: 4500, m1: 620, s1: 1600, m0: 620, s0: 540 };
+        var bits = bytesLSB(b.slice(0, 4)).concat([0, 1, 0]);
+        var p = pdFrame(t, bits, 620);
+        p.push(19980);
+        var p2 = pdFrame({ m1: 620, s1: 1600, m0: 620, s0: 540 }, bytesLSB(b.slice(4)), 620);
+        return p.concat(p2);
+      }
+    },
+    lg: {
+      name: 'LG', min: 16, max: 30,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        var raw;
+        if (!s.power) raw = 0x88C0051;
+        else {
+          var m = { cool: 0, dry: 1, fan: 2, auto: 3, heat: 4 }[s.mode];
+          var f = { low: 0, med: 2, high: 4, auto: 5 }[s.fan];
+          var t = Math.min(30, Math.max(16, s.temp)) - 15;
+          raw = 0x8800000 + ((m | (s.fresh ? 0 : 8)) << 12) + (t << 8) + (f << 4);
+          var x = raw >>> 4, sum = 0;
+          for (var i = 0; i < 6; i++) { sum += x & 15; x >>>= 4; }
+          raw += sum & 15;
+        }
+        return [raw];
+      },
+      extra: { swing: [0x8810001] },
+      frames: function (b, variant) {
+        var bits = []; fieldMSB(bits, b[0], 28);
+        var t = variant === 2 ? { hm: 3200, hs: 9850, m1: 560, s1: 1480, m0: 560, s0: 450 } : { hm: 8500, hs: 4250, m1: 550, s1: 1600, m0: 550, s0: 550 };
+        return pdFrame(t, bits, 550);
+      }
+    }
+  };
+  /* "AC:engine[:variant]" + state -> transmit pattern */
+  function acSignal(engine, variant, s, extraKey) {
+    var e = AC[engine]; if (!e) return null;
+    var b = extraKey ? e.extra[extraKey] : e.bytes(s);
+    if (!b) return null;
+    return { freq: 38000, pattern: clamp(e.frames(b, variant)) };
+  }
+
+  return {
+    encode: encode, toPattern: toPattern, signal: signal, supported: supported,
+    parseFlipper: parseFlipper, parsePronto: parsePronto,
+    AC: AC, acSignal: acSignal, _state: state, _pd: pdFrame, _merge: merge
+  };
+})();
+if (typeof module !== 'undefined') module.exports = IR;
