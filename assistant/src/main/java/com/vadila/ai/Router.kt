@@ -228,33 +228,55 @@ object Router {
         for ((i, b) in candidates.withIndex()) {
             cancel.check()
             status(if (i == 0) "${b.label} يكتب…" else "${failed.lastOrNull() ?: ""} — يتحوّل إلى ${b.label}…")
-            val out = Out { d ->
-                d.status?.let { status("${b.label}: $it") }
-                onDelta(b, d)
-            }
-            try {
-                prepare(b, req, cancel, status)
-                Api.chat(b, trim(req, b.budget), out, cancel)
-                if (out.empty) throw ApiError(Kind.SERVER, 0, "رد فارغ")
-                return Result(out.text.toString(), out.sources.values.toList(), out.images, b, out.model.ifBlank { b.model })
-            } catch (e: ApiError) {
-                if (e.kind == Kind.CANCELLED) throw e
-                if (!out.empty) {
-                    return Result(out.text.toString() + "\n\n_(انقطع الرد: ${Errors.friendly(e)})_", out.sources.values.toList(), out.images, b, b.model)
+            var retried = false
+            while (true) {
+                val out = Out { d ->
+                    d.status?.let { status("${b.label}: $it") }
+                    onDelta(b, d)
                 }
-                lastErr = e
-                if (req.search && (e.kind == Kind.BAD || e.kind == Kind.QUOTA || e.kind == Kind.GONE)) {
-                    coolDown(coolKey(b), ApiError(Kind.QUOTA, e.http, e.message ?: "", if (e.waitMs > 0) e.waitMs else 86_400_000L))
-                } else coolDown(b.id, e)
-                failed.add(when (e.kind) {
-                    Kind.QUOTA -> "انتهت حصة ${b.label}"
-                    Kind.RATE -> "${b.label} مزدحم"
-                    Kind.AUTH -> "مفتاح ${b.p.name} غير صالح"
-                    else -> "تعذّر ${b.label}"
-                })
+                try {
+                    prepare(b, req, cancel, status)
+                    Api.chat(b, trim(req, b.budget), out, cancel)
+                    if (out.empty) throw ApiError(Kind.SERVER, 0, "رد فارغ")
+                    return Result(out.text.toString(), out.sources.values.toList(), out.images, b, out.model.ifBlank { b.model })
+                } catch (e: ApiError) {
+                    if (e.kind == Kind.CANCELLED) throw e
+                    if (!out.empty) {
+                        return Result(out.text.toString() + "\n\n_(انقطع الرد: ${Errors.friendly(e)})_", out.sources.values.toList(), out.images, b, b.model)
+                    }
+                    // a busy server, an empty reply or a dropped connection usually works on a second try
+                    if (!retried && (e.kind == Kind.SERVER || e.kind == Kind.NETWORK) && OnDevice.online()) {
+                        retried = true
+                        status("${b.label}: ${why(e)} — يعيد المحاولة…")
+                        Thread.sleep(2000)
+                        cancel.check()
+                        continue
+                    }
+                    lastErr = e
+                    if (req.search && (e.kind == Kind.BAD || e.kind == Kind.QUOTA || e.kind == Kind.GONE)) {
+                        coolDown(coolKey(b), ApiError(Kind.QUOTA, e.http, e.message ?: "", if (e.waitMs > 0) e.waitMs else 86_400_000L))
+                    } else coolDown(b.id, e)
+                    failed.add(when (e.kind) {
+                        Kind.QUOTA -> "انتهت حصة ${b.label}"
+                        Kind.RATE -> "${b.label} مزدحم"
+                        Kind.AUTH -> "مفتاح ${b.p.name} غير صالح"
+                        else -> "تعذّر ${b.label} (${why(e)})"
+                    })
+                    break
+                }
             }
         }
         throw lastErr ?: ApiError(Kind.GONE, 0, "لا يوجد نموذج متاح")
+    }
+
+    /** A few words saying why a model failed, shown in the status line. */
+    private fun why(e: ApiError): String = when (e.kind) {
+        Kind.SERVER -> if ((e.message ?: "").contains("فارغ")) "رد فارغ" else "الخدمة مشغولة"
+        Kind.NETWORK -> "انقطع الاتصال"
+        Kind.TOO_LARGE -> "الملف أكبر من حدّه"
+        Kind.GONE -> "غير متاح لمفتاحك"
+        Kind.BLOCKED -> "رفض الطلب"
+        else -> (e.message ?: "").replace('\n', ' ').take(70)
     }
 
     /** Answers with web search: native search tools first, then a Wikipedia-based fallback. */

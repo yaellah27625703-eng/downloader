@@ -998,6 +998,7 @@ class MainActivity : Activity() {
                         reply.model = (res.brain?.label ?: "") + if (res.brain != null) " · " + res.brain.p.name.substringBefore(" (") else ""
                         if (choice == "council") reply.model = "مجلس الثلاثة · " + reply.model
                         finishReply(reply, h)
+                        if (WordDoc.wanted(last.text) && reply.text.isNotBlank()) exportWord(reply)
                     }
                 }
             } catch (e: Exception) {
@@ -1354,6 +1355,7 @@ class MainActivity : Activity() {
         items += "تحديد جزء من النص"
         items += "مشاركة"
         if (m.role == "assistant") items += "قراءة بصوت"
+        if (m.role == "assistant") items += "تنزيل كملف Word"
         if (m.role == "user") items += "تعديل وإعادة الإرسال"
         if (m.role == "assistant") items += "تحقّق من صحة الإجابة بنموذج آخر"
         if (m.role == "assistant") items += "إعادة التوليد بنموذج آخر"
@@ -1364,6 +1366,7 @@ class MainActivity : Activity() {
                 "تحديد جزء من النص" -> Ui.showText(this, "النص", m.text)
                 "مشاركة" -> Ui.shareText(this, m.text)
                 "قراءة بصوت" -> Speaker.speak(this, m.id, m.text)
+                "تنزيل كملف Word" -> exportWord(m)
                 "تعديل وإعادة الإرسال" -> editUser(m)
                 "تحقّق من صحة الإجابة بنموذج آخر" -> verify(m)
                 "إعادة التوليد بنموذج آخر" -> {
@@ -1418,6 +1421,25 @@ class MainActivity : Activity() {
         tmp.writeText(code)
         val uri = Media.saveToDownloads(this, tmp, "text/plain", name)
         Ui.toast(this, if (uri != null) "حُفظ في التنزيلات/Vadila AI/$name" else "تعذّر الحفظ")
+    }
+
+    /** Saves an answer as a Word file in Downloads/Vadila AI, then opens it (or offers to share it). */
+    private fun exportWord(m: Msg) {
+        val name = "VadilaAI_${System.currentTimeMillis()}.docx"
+        val tmp = File(cacheDir, name)
+        try {
+            WordDoc.write(m.text, tmp)
+        } catch (e: Exception) {
+            return Ui.toast(this, "تعذّر إنشاء ملف Word")
+        }
+        val uri = Media.saveToDownloads(this, tmp, WordDoc.MIME, name) ?: return Ui.toast(this, "تعذّر الحفظ")
+        Ui.toast(this, "حُفظ ملف Word في التنزيلات/Vadila AI/$name")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, WordDoc.MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (e: Exception) {
+            val i = Intent(Intent.ACTION_SEND).setType(WordDoc.MIME).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(i, "مشاركة ملف Word"))
+        }
     }
 
     private fun sendFixRequest(prompt: String) {

@@ -151,7 +151,8 @@ object Agent {
             (if (tools) (if (online) TOOLS_HELP else CALC_ONLY_HELP) else "") +
             (if (Memory.on()) MEMORY_HELP else "") +
             (if (Prefs.bool("suggestions", true)) SUGGEST_HELP else "") +
-            (if (plan.think) THINK_HELP else "")
+            (if (plan.think) THINK_HELP else "") +
+            (if (WordDoc.wanted(req.turns.lastOrNull()?.text ?: "")) WordDoc.HELP else "")
         for (step in 0 until MAX_STEPS) {
             val stepCancel = cancel.child()
             val gate = Gate(stepCancel, onDelta)
