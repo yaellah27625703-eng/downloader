@@ -76,7 +76,7 @@ object GeminiApi {
     private val SAFETY = listOf("HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT")
         .map { J.o("category" to it, "threshold" to "BLOCK_ONLY_HIGH") }
 
-    fun chat(b: Brain, req: Req, out: Out, cancel: Cancel) {
+    fun chat(b: Brain, req: Req, out: Out, cancel: Cancel, hiRes: Boolean = true) {
         val contents = contents(req, cancel)
         val body = J.o("contents" to contents)
         if (req.system.isNotBlank()) body["systemInstruction"] = J.o("parts" to J.a(J.o("text" to req.system)))
@@ -85,15 +85,26 @@ object GeminiApi {
         val imageModel = req.wantImage || b.model.contains("image") || b.model.contains("banana")
         if (imageModel) gen["responseModalities"] = J.a("TEXT", "IMAGE")
         if (req.think && !imageModel && !b.model.startsWith("gemma")) gen["thinkingConfig"] = J.o("thinkingLevel" to "high")
+        // read small handwriting and print in photos and PDFs (only for modest files, to stay within free limits)
+        val pics = req.turns.lastOrNull()?.atts?.filter { it.isImage || it.isPdf } ?: emptyList()
+        val sharp = hiRes && !imageModel && !b.model.startsWith("gemma") && pics.isNotEmpty() && pics.sumOf { it.size } < 3L * 1024 * 1024
+        if (sharp) gen["mediaResolution"] = "MEDIA_RESOLUTION_HIGH"
         if (gen.isNotEmpty()) body["generationConfig"] = gen
         if (req.search) body["tools"] = J.a(J.o("google_search" to J.o()))
         val url = "$BASE/v1beta/models/${b.model}:streamGenerateContent?alt=sse"
         try {
             Net.sse(Net.jsonPost(url, headers(), body), "gemini", cancel) { _, data -> out.add(Decode.gemini(data)) }
         } catch (e: ApiError) {
-            if (req.think && e.kind == Kind.BAD && out.empty && (e.message ?: "").contains("think", ignoreCase = true)) {
-                chat(b, Req(req.turns, req.system, req.search, req.wantImage, false), out, cancel)
-                return
+            val msg = e.message ?: ""
+            if (e.kind == Kind.BAD && out.empty) {
+                if (req.think && msg.contains("think", ignoreCase = true)) {
+                    chat(b, Req(req.turns, req.system, req.search, req.wantImage, false), out, cancel, hiRes)
+                    return
+                }
+                if (sharp && msg.contains("resolution", ignoreCase = true)) {
+                    chat(b, req, out, cancel, false)
+                    return
+                }
             }
             throw e
         }

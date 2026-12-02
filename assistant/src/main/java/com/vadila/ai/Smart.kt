@@ -56,9 +56,16 @@ object Smart {
             Task.MATH -> true
             Task.CODE -> t.length > 60
             Task.TRANSLATE, Task.CREATIVE -> false
-            else -> DEEP.containsMatchIn(t) || t.length > 700
+            else -> DEEP.containsMatchIn(t) || WORK.containsMatchIn(t) || t.length > 700
         }
     }
+
+    /** Precise work on data (split, sort, extract, count…): easy to get slightly wrong, so think first. */
+    private val WORK = Regex(
+        """\b(divis\w*|divide|split|group\w*|regroup\w*|class\w*|tri(e|er|ez)|sort\w*|rang(e|er|ez)|organi[sz]\w*|extra(i|ct)\w*|r[eé]sum\w*|summar\w*|compt\w*|count\w*|list\w*|tableau|table|convert\w*|compar\w*|v[eé]rifi\w*|check|corrig\w*|correct\w*|r[eé]partir|distribu\w*)\b|""" +
+            """(قسم|قسيم|وزع|توزيع|رتب|ترتيب|صنف|تصنيف|استخرج|لخص|تلخيص|احص|قائمه|جدول|قارن|راجع|صحح|تحقق|مجموع)""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /** Questions about things that change (news, prices, people in office): look them up first. */
     fun needsFresh(text: String): Boolean = FRESH.containsMatchIn(norm(text))

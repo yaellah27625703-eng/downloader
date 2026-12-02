@@ -978,7 +978,7 @@ class MainActivity : Activity() {
                     val links = Web.readLinks(last.text, Prefs.hasKey("gemini"), cancel, st)
                     val req2 = if (links.isEmpty()) req else Req(req.turns.dropLast(1) + Turn(last.role, last.text + links, last.atts), req.system, req.search, req.wantImage)
                     val res = if (choice == "council") Router.runCouncil(req2, cancel, st, onDelta) else {
-                        val plan = Agent.plan(last.text, search, thinkOn)
+                        val plan = Agent.plan(last.text, search, thinkOn, last.atts.isNotEmpty())
                         if (plan.think) st("سؤال يحتاج تفكيرًا عميقًا — يختار أقوى نموذج متاح…")
                         Agent.run(Agent.arrange(Router.chainFor(choice), plan, choice), req2, plan, cancel, st, onDelta)
                     }

@@ -74,14 +74,23 @@ object Agent {
 ## هذا سؤال يحتاج تفكيرًا عميقًا
 فكّر خطوة بخطوة، وتحقق من كل خطوة ومن الحسابات قبل الإجابة النهائية، ثم اكتب الإجابة منظمة وواضحة."""
 
+    private const val CAREFUL_HELP = """
+
+## الدقة في التنفيذ (مهم جدًا)
+- اقرأ الطلب كله وكل المرفقات حتى آخرها، واستخرج لنفسك كل شرط فيه: العدد المطلوب، الصيغة، اللغة، نوع الملف، الترتيب، ما يُحذف وما يُبقى.
+- في القوائم والجداول والمستندات: عالج كل العناصر دون إسقاط أو تكرار أو اختراع، وانقل الأسماء والأرقام كما هي حرفيًا.
+- عند التقسيم أو العدّ أو الترتيب أو التصنيف: عُدّ بدقة، ووزّع بالتساوي ما أمكن، واذكر عدد كل مجموعة والمجموع الكلي.
+- نفّذ المطلوب نفسه مباشرةً؛ لا تكتفِ بشرح الطريقة ولا تطلب من المستخدم أن يفعله بنفسه.
+- قبل أن تختم راجع إجابتك مقابل كل شرط في الطلب، وأصلح أي نقص بنفسك قبل الإرسال."""
+
     class Plan(val task: Smart.Task, val think: Boolean, val preSearch: Boolean)
 
-    fun plan(text: String, forceSearch: Boolean, forceThink: Boolean): Plan {
+    fun plan(text: String, forceSearch: Boolean, forceThink: Boolean, hasFiles: Boolean = false): Plan {
         val task = Smart.task(text)
         val auto = Prefs.bool("auto_tools", true)
         return Plan(
             task,
-            forceThink || (Prefs.bool("smart_think", true) && Smart.hard(text, task)),
+            forceThink || (Prefs.bool("smart_think", true) && (hasFiles || Smart.hard(text, task))),
             forceSearch || (auto && Smart.needsFresh(text) && text.length < 1500),
         )
     }
@@ -99,7 +108,10 @@ object Agent {
         out += Router.brainsOf("openai", 1)
         if (Prefs.hasKey("gemini")) {
             val fetched = Prefs.models("gemini")
-            for (m in listOf("gemini-4-argon", "gemini-3.1-pro-preview")) if (m in fetched) out += Brain(Catalog.byId("gemini")!!, m)
+            // the newest "pro" models this key can use (their free quota is small; when it runs out the flash models take over)
+            val pros = fetched.filter { it.contains("pro") && !Regex("image|tts|vision|live|embed").containsMatchIn(it) }
+                .sortedByDescending { GeminiApi.versionOf(it) }.take(2)
+            for (m in listOf("gemini-4-argon") + pros) if (m in fetched) out += Brain(Catalog.byId("gemini")!!, m)
         }
         return out
     }
@@ -147,7 +159,7 @@ object Agent {
             }
         }
         val tools = Prefs.bool("auto_tools", true)
-        val system = req.system + Memory.prompt() +
+        val system = req.system + CAREFUL_HELP + Memory.prompt() +
             (if (tools) (if (online) TOOLS_HELP else CALC_ONLY_HELP) else "") +
             (if (Memory.on()) MEMORY_HELP else "") +
             (if (Prefs.bool("suggestions", true)) SUGGEST_HELP else "") +
