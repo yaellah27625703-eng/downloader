@@ -141,8 +141,18 @@ object Agent {
         val sources = ArrayList<Src>()
         var turns = req.turns
         var chain = chain0
-        // 1. obvious questions about current events: look them up before answering
+        val tools = Prefs.bool("auto_tools", true)
+        val extras = Memory.prompt() +
+            (if (Memory.on()) MEMORY_HELP else "") +
+            (if (Prefs.bool("suggestions", true)) SUGGEST_HELP else "") +
+            (if (plan.think) THINK_HELP else "") +
+            (if (WordDoc.wanted(req.turns.lastOrNull()?.text ?: "")) WordDoc.HELP else "")
+        val system = req.system + CAREFUL_HELP + (if (tools) (if (online) TOOLS_HELP else CALC_ONLY_HELP) else "") + extras
+        val webSystem = req.system + CAREFUL_HELP + WEB_HELP + extras
+        // 1. questions about current events: a model with its own web search answers in one go (fast);
+        //    otherwise look them up first and hand the findings to the model
         if (plan.preSearch && online) {
+            grounded(chain, turns, webSystem, plan, req.wantImage, cancel, status, onDelta)?.let { return it }
             val q = turns.last().text.take(300)
             try {
                 val (digest, srcs) = searchDigest(q, cancel, status)
@@ -159,13 +169,6 @@ object Agent {
                 if (e.kind == Kind.CANCELLED) throw e
             }
         }
-        val tools = Prefs.bool("auto_tools", true)
-        val system = req.system + CAREFUL_HELP + Memory.prompt() +
-            (if (tools) (if (online) TOOLS_HELP else CALC_ONLY_HELP) else "") +
-            (if (Memory.on()) MEMORY_HELP else "") +
-            (if (Prefs.bool("suggestions", true)) SUGGEST_HELP else "") +
-            (if (plan.think) THINK_HELP else "") +
-            (if (WordDoc.wanted(req.turns.lastOrNull()?.text ?: "")) WordDoc.HELP else "")
         for (step in 0 until MAX_STEPS) {
             val stepCancel = cancel.child()
             val gate = Gate(stepCancel, onDelta)
@@ -182,13 +185,20 @@ object Agent {
             }
             // 2. the model asked for a tool
             val result = when (call.name) {
-                "search" -> if (!online) "لا يوجد اتصال بالإنترنت؛ أجب بما تعرفه وبيّن ذلك." else try {
+                "search" -> if (!online) "لا يوجد اتصال بالإنترنت؛ أجب بما تعرفه وبيّن ذلك." else {
+                    // the model wants to look something up: let a searching model answer directly (one call instead of two)
+                    val first = if (brain != null) (listOf(brain) + chain).distinctBy { it.id } else chain
+                    grounded(first, turns, webSystem, plan, req.wantImage, cancel, status, onDelta)?.let {
+                        return Router.Result(it.text, (sources + it.sources).distinctBy { s -> s.url }, it.images, it.brain, it.model, it.opinions)
+                    }
+                    try {
                     val (digest, srcs) = searchDigest(call.arg, cancel, status)
                     sources += srcs
                     digest.ifBlank { "لم يُعثر على نتائج." }.take(7000)
                 } catch (e: ApiError) {
                     if (e.kind == Kind.CANCELLED) throw e
                     "تعذّر البحث: " + Errors.friendly(e)
+                }
                 }
                 "read" -> if (!online) "لا يوجد اتصال بالإنترنت." else {
                     status("يقرأ ${call.arg.take(60)}…")
@@ -209,6 +219,30 @@ object Agent {
             if (brain != null) chain = (listOf(brain) + chain).distinctBy { it.id }
         }
         throw ApiError(Kind.SERVER, 0, "لم تكتمل الإجابة")
+    }
+
+    private const val WEB_HELP = """
+
+## البحث في الويب
+لديك بحث Google مدمج: ابحث عن كل معلومة حديثة أو متغيرة وتحقق منها في أكثر من مصدر موثوق، ثم أجب مباشرةً بإيجاز ودقة مع ذكر التواريخ. لا تكتب وسوم أدوات."""
+
+    /** Answers with a model that searches the web by itself (Gemini with Google Search, Claude), or null if none can. */
+    private fun grounded(
+        chain: List<Brain>, turns: List<Turn>, system: String, plan: Plan, wantImage: Boolean,
+        cancel: Cancel, status: (String) -> Unit, onDelta: (Brain, Delta) -> Unit,
+    ): Router.Result? {
+        if (wantImage) return null
+        val web = chain.filter {
+            (it.p.id == "gemini" && !Regex("gemma|image|tts|live|embed").containsMatchIn(it.model)) || it.p.id == "anthropic"
+        }.filter { !Router.cooling(it.id) && !Router.cooling("search:" + it.id) }.take(3)
+        if (web.isEmpty()) return null
+        status("يبحث في الويب ويكتب…")
+        return try {
+            Router.run(web, Req(turns, system, true, false, plan.think, plan.deep), cancel, status, onDelta)
+        } catch (e: ApiError) {
+            if (e.kind == Kind.CANCELLED) throw e
+            null
+        }
     }
 
     /** Looks something up on the web and returns a short digest of facts with links. */

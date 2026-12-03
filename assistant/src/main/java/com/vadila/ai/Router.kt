@@ -426,11 +426,32 @@ object Web {
         val urls = URL.findAll(text).map { it.value.trimEnd('.', ',', '،', '؛', '!', '?', '؟') }.distinct()
             .filter { !(skipYouTube && GeminiApi.YT.matches(it)) }.take(3).toList()
         if (urls.isEmpty()) return ""
+        status(if (urls.size == 1) "يقرأ الرابط ${urls[0].take(60)}…" else "يقرأ ${urls.size} روابط معًا…")
+        // all links at once, not one after another
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(urls.size)
+        val jobs = urls.map { u -> u to pool.submit(java.util.concurrent.Callable { readOne(u, cancel) }) }
         val sb = StringBuilder()
-        for (u in urls) {
+        try {
+            for ((u, job) in jobs) {
+                val content = try {
+                    job.get()
+                } catch (e: java.util.concurrent.ExecutionException) {
+                    val c = e.cause
+                    if (c is ApiError && c.kind == Kind.CANCELLED) throw c
+                    ""
+                }
+                if (content.isBlank()) continue
+                sb.append("\n\n[محتوى الرابط ").append(u).append("]\n").append(content.take(40_000))
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+        return sb.toString()
+    }
+
+    private fun readOne(u: String, cancel: Cancel): String {
             cancel.check()
-            status("يقرأ الرابط ${u.take(60)}…")
-            val content = try {
+            return try {
                 Net.text(Net.get("https://r.jina.ai/$u", mapOf("Accept" to "text/plain", "X-Return-Format" to "markdown")), "jina", cancel)
             } catch (e: ApiError) {
                 if (e.kind == Kind.CANCELLED) throw e
@@ -442,9 +463,5 @@ object Web {
                     ""
                 }
             }
-            if (content.isBlank()) continue
-            sb.append("\n\n[محتوى الرابط ").append(u).append("]\n").append(content.take(40_000))
-        }
-        return sb.toString()
     }
 }
