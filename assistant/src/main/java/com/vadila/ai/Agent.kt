@@ -72,7 +72,7 @@ object Agent {
     private const val THINK_HELP = """
 
 ## هذا سؤال يحتاج تفكيرًا عميقًا
-فكّر خطوة بخطوة، وتحقق من كل خطوة ومن الحسابات قبل الإجابة النهائية، ثم اكتب الإجابة منظمة وواضحة."""
+فكّر بعمق في داخلك وتحقق من كل خطوة ومن الحسابات، ثم اكتب الإجابة النهائية منظمة وواضحة مباشرةً، دون عرض خطوات تفكيرك إلا إذا طلبها المستخدم."""
 
     private const val CAREFUL_HELP = """
 
@@ -83,7 +83,7 @@ object Agent {
 - نفّذ المطلوب نفسه مباشرةً؛ لا تكتفِ بشرح الطريقة ولا تطلب من المستخدم أن يفعله بنفسه.
 - قبل أن تختم راجع إجابتك مقابل كل شرط في الطلب، وأصلح أي نقص بنفسك قبل الإرسال."""
 
-    class Plan(val task: Smart.Task, val think: Boolean, val preSearch: Boolean)
+    class Plan(val task: Smart.Task, val think: Boolean, val preSearch: Boolean, val deep: Boolean = false)
 
     fun plan(text: String, forceSearch: Boolean, forceThink: Boolean, hasFiles: Boolean = false): Plan {
         val task = Smart.task(text)
@@ -92,6 +92,7 @@ object Agent {
             task,
             forceThink || (Prefs.bool("smart_think", true) && (hasFiles || Smart.hard(text, task))),
             forceSearch || (auto && Smart.needsFresh(text) && text.length < 1500),
+            forceThink || task == Smart.Task.MATH,
         )
     }
 
@@ -123,7 +124,7 @@ object Agent {
         for (b in chain) if (b.p.id !in firsts) firsts[b.p.id] = b
         val ranked = firsts.values.filter { Smart.rank(plan.task, it.p.id) < 99 }.sortedBy { Smart.rank(plan.task, it.p.id) }
         val head = if (plan.task == Smart.Task.GENERAL || plan.task == Smart.Task.CURRENT || plan.task == Smart.Task.TRANSLATE) emptyList() else ranked
-        val top = if (plan.think && Prefs.bool("smart_max", true)) strongest() else emptyList()
+        val top = if (plan.deep && Prefs.bool("smart_max", true)) strongest() else emptyList()
         return (top + head + chain).distinctBy { it.id }
     }
 
@@ -169,7 +170,7 @@ object Agent {
             val stepCancel = cancel.child()
             val gate = Gate(stepCancel, onDelta)
             val r = try {
-                Router.run(chain, Req(turns, system, false, req.wantImage, plan.think), stepCancel, status, gate::feed)
+                Router.run(chain, Req(turns, system, false, req.wantImage, plan.think, plan.deep), stepCancel, status, gate::feed)
             } catch (e: ApiError) {
                 if (e.kind == Kind.CANCELLED && !cancel.stopped && gate.tool != null) null else throw e
             }

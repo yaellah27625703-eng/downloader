@@ -248,7 +248,7 @@ object Router {
                     if (!retried && (e.kind == Kind.SERVER || e.kind == Kind.NETWORK) && OnDevice.online()) {
                         retried = true
                         status("${b.label}: ${why(e)} — يعيد المحاولة…")
-                        Thread.sleep(2000)
+                        Thread.sleep(700)
                         cancel.check()
                         continue
                     }

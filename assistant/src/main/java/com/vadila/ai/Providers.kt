@@ -18,6 +18,8 @@ class Req(
     val wantImage: Boolean = false,
     /** Ask for deep reasoning (models that support it). */
     val think: Boolean = false,
+    /** The person pressed "deep thinking" (or it is maths): think as long as needed. */
+    val deep: Boolean = false,
 )
 
 /** A provider + model pair. */
@@ -76,7 +78,7 @@ object GeminiApi {
     private val SAFETY = listOf("HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT")
         .map { J.o("category" to it, "threshold" to "BLOCK_ONLY_HIGH") }
 
-    fun chat(b: Brain, req: Req, out: Out, cancel: Cancel, hiRes: Boolean = true) {
+    fun chat(b: Brain, req: Req, out: Out, cancel: Cancel, hiRes: Boolean = true, thinkCfg: Boolean = true) {
         val contents = contents(req, cancel)
         val body = J.o("contents" to contents)
         if (req.system.isNotBlank()) body["systemInstruction"] = J.o("parts" to J.a(J.o("text" to req.system)))
@@ -84,7 +86,13 @@ object GeminiApi {
         val gen = J.o()
         val imageModel = req.wantImage || b.model.contains("image") || b.model.contains("banana")
         if (imageModel) gen["responseModalities"] = J.a("TEXT", "IMAGE")
-        if (req.think && !imageModel && !b.model.startsWith("gemma")) gen["thinkingConfig"] = J.o("thinkingLevel" to "high")
+        // short thinking for quick questions, more for real work, the most only when asked: fast and still careful
+        val thinks = thinkCfg && !imageModel && !b.model.startsWith("gemma") && !b.model.startsWith("gemini-2")
+        if (thinks) gen["thinkingConfig"] = J.o("thinkingLevel" to when {
+            req.deep -> "high"
+            req.think -> if (b.model.contains("flash")) "medium" else "high"
+            else -> "low"
+        })
         // read small handwriting and print in photos and PDFs (only for modest files, to stay within free limits)
         val pics = req.turns.lastOrNull()?.atts?.filter { it.isImage || it.isPdf } ?: emptyList()
         val sharp = hiRes && !imageModel && !b.model.startsWith("gemma") && pics.isNotEmpty() && pics.sumOf { it.size } < 3L * 1024 * 1024
@@ -97,12 +105,12 @@ object GeminiApi {
         } catch (e: ApiError) {
             val msg = e.message ?: ""
             if (e.kind == Kind.BAD && out.empty) {
-                if (req.think && msg.contains("think", ignoreCase = true)) {
-                    chat(b, Req(req.turns, req.system, req.search, req.wantImage, false), out, cancel, hiRes)
+                if (thinks && msg.contains("think", ignoreCase = true)) {
+                    chat(b, req, out, cancel, hiRes, false)
                     return
                 }
                 if (sharp && msg.contains("resolution", ignoreCase = true)) {
-                    chat(b, req, out, cancel, false)
+                    chat(b, req, out, cancel, false, thinkCfg)
                     return
                 }
             }
