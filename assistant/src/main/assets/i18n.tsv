@@ -1,0 +1,533 @@
+انقطع الرد	Réponse interrompue	Reply cut off
+لم تكتمل الإجابة	La réponse n'a pas abouti	The answer was not completed
+يبحث في الويب ويكتب…	Recherche sur le web et rédaction…	Searching the web and writing…
+يبحث في الويب: {}…	Recherche sur le web : {}…	Searching the web: {}…
+يحسب {}…	Calcul de {}…	Calculating {}…
+يقرأ {}…	Lecture de {}…	Reading {}…
+Flutter: أندرويد + ويندوز + لينكس + آيفون	Flutter : Android + Windows + Linux + iPhone	Flutter: Android + Windows + Linux + iPhone
+أصلحه بالذكاء الاصطناعي ثم ابنِ من جديد	Le corriger avec l'IA puis reconstruire	Fix it with AI, then rebuild
+اسم المستودع على GitHub	Nom du dépôt sur GitHub	Repository name on GitHub
+اكتمل جزء من البناء؛ الملفات الجاهزة:	Une partie de la compilation est terminée ; fichiers prêts :	Part of the build is done; ready files:
+الخطوة الفاشلة:	Étape échouée :	Failed step:
+المشروع ({} ملف)	Le projet ({} fichiers)	The project ({} files)
+برنامج Python: ويندوز + لينكس + ماك	Programme Python : Windows + Linux + Mac	Python program: Windows + Linux + Mac
+بناء على GitHub: APK / ويندوز / لينكس / آيفون / موقع	Compiler sur GitHub : APK / Windows / Linux / iPhone / site	Build on GitHub: APK / Windows / Linux / iPhone / website
+بناء:	Compilation :	Build:
+تعذّرت قراءة السجل:	Impossible de lire le journal :	Couldn't read the log:
+تنزيل {}	Télécharger {}	Download {}
+تنزيل المشروع كملف ZIP	Télécharger le projet en ZIP	Download the project as ZIP
+رفع الكود فقط	Envoyer le code seulement	Upload the code only
+رمز GitHub غير صالح أو ينقصه صلاحيات repo وworkflow.	Jeton GitHub invalide ou sans les droits repo et workflow.	Invalid GitHub token, or it lacks repo and workflow permissions.
+سير عمل خاص بالمشروع	Workflow propre au projet	Project's own workflow
+صُنع بواسطة Vadila AI	Créé avec Vadila AI	Made with Vadila AI
+عرض قائمة الملفات	Voir la liste des fichiers	Show the file list
+فتح الإعدادات	Ouvrir les paramètres	Open settings
+فتح المستودع	Ouvrir le dépôt	Open the repository
+فتح الموقع	Ouvrir le site	Open the website
+فتح صفحة البناء	Ouvrir la page de compilation	Open the build page
+في الانتظار	En attente	Waiting
+لا يحتاج هذا المشروع بناءً؛ الكود موجود في المستودع.	Ce projet n'a pas besoin de compilation ; le code est dans le dépôt.	This project needs no build; the code is in the repository.
+لا يوجد سجل.	Aucun journal.	No log.
+لبناء التطبيق تلقائيًا أضف رمز GitHub المجاني (بصلاحيات repo وworkflow) في الإعدادات.	Pour compiler l'application automatiquement, ajoutez le jeton GitHub gratuit (droits repo et workflow) dans les paramètres.	To build the app automatically, add the free GitHub token (repo and workflow permissions) in settings.
+ما زال البناء مستمرًا؛ تابعه من صفحة المستودع.	La compilation continue ; suivez-la depuis la page du dépôt.	The build is still running; follow it from the repository page.
+مثال: my-notes-app	Exemple : my-notes-app	Example: my-notes-app
+ملاحظة:	Remarque :	Note:
+ملاحظة: ملف الآيفون غير موقَّع؛ لتثبيته تحتاج توقيعه بحساب Apple (مثل AltStore أو Sideloadly).	Remarque : le fichier iPhone n'est pas signé ; pour l'installer, il faut le signer avec un compte Apple (AltStore ou Sideloadly).	Note: the iPhone file is not signed; to install it you must sign it with an Apple account (e.g. AltStore or Sideloadly).
+ملفات المشروع	Fichiers du projet	Project files
+موقع ويب (GitHub Pages)	Site web (GitHub Pages)	Website (GitHub Pages)
+نسخ كل الملفات كنص	Copier tous les fichiers en texte	Copy all files as text
+يحتاج رمز GitHub	Nécessite un jeton GitHub	Needs a GitHub token
+يُبنى الآن	Compilation en cours	Building now
+• {}  ({} سطر)	• {}  ({} lignes)	• {}  ({} lines)
+• {}… ({} دقيقة)	• {}… ({} min)	• {}… ({} min)
+• إنشاء المستودع…	• Création du dépôt…	• Creating the repository…
+• المستودع: github.com/{}	• Dépôt : github.com/{}	• Repository: github.com/{}
+• رفع {} ملف…	• Envoi de {} fichiers…	• Uploading {} files…
+• ينتظر بدء البناء على GitHub Actions…	• En attente du démarrage sur GitHub Actions…	• Waiting for the build to start on GitHub Actions…
+✓ اكتمل البناء! الملفات الجاهزة:	✓ Compilation terminée ! Fichiers prêts :	✓ Build complete! Ready files:
+✓ اكتمل البناء.	✓ Compilation terminée.	✓ Build complete.
+✓ الموقع سيعمل خلال دقيقة أو دقيقتين على:\n{}	✓ Le site sera en ligne dans une ou deux minutes :\n{}	✓ The website will be live in a minute or two:\n{}
+✓ رُفع الكود.	✓ Code envoyé.	✓ Code uploaded.
+✗ فشل البناء. يقرأ سجل الأخطاء…	✗ La compilation a échoué. Lecture du journal d'erreurs…	✗ Build failed. Reading the error log…
+✗ لم يبدأ البناء. تأكد أن Actions مفعّلة في المستودع.	✗ La compilation n'a pas démarré. Vérifiez qu'Actions est activé dans le dépôt.	✗ The build didn't start. Make sure Actions is enabled in the repository.
+أرِه ما تريد — يرى ما تراه الكاميرا (اضغط الصورة لتبديل الكاميرا)	Montrez ce que vous voulez — il voit ce que voit la caméra (touchez l'image pour changer de caméra)	Show it what you want — it sees what the camera sees (tap the picture to switch camera)
+أسمعك…	Je vous écoute…	Listening…
+إنهاء المكالمة	Raccrocher	End call
+الكاميرا تعمل في مكالمات Gemini (أضف مفتاح Gemini المجاني).	La caméra fonctionne dans les appels Gemini (ajoutez la clé Gemini gratuite).	The camera works in Gemini calls (add the free Gemini key).
+الكاميرا: دع الذكاء يرى	Caméra : laissez l'IA voir	Camera: let the AI see
+الميكروفون مكتوم	Micro coupé	Microphone muted
+تعذّر تشغيل الكاميرا	Impossible de démarrer la caméra	Couldn't start the camera
+تكلّم… أنا أسمعك	Parlez… je vous écoute	Speak… I'm listening
+حدث خطأ.	Une erreur s'est produite.	An error occurred.
+سمّاعة الأذن	Écouteur	Earpiece
+عذرًا،	Désolé,	Sorry,
+كتم الميكروفون	Couper le micro	Mute microphone
+مكالمة بسيطة (لمكالمة طبيعية أضف مفتاح Gemini المجاني)	Appel simple (pour un appel naturel, ajoutez la clé Gemini gratuite)	Simple call (for a natural call, add the free Gemini key)
+مكبر الصوت	Haut-parleur	Speaker
+يتحول إلى المكالمة البسيطة…	Passage à l'appel simple…	Switching to the simple call…
+يتكلّم…	Il parle…	Speaking…
+يفكّر…	Il réfléchit…	Thinking…
+أُوقف.	Arrêté.	Stopped.
+الخدمة مشغولة أو متعطلة مؤقتًا.	Le service est occupé ou temporairement en panne.	The service is busy or temporarily down.
+المحادثة أو المرفق أكبر من الحدّ الذي يقبله هذا النموذج.	La conversation ou la pièce jointe dépasse la limite acceptée par ce modèle.	The conversation or attachment is larger than this model accepts.
+المفتاح غير صالح أو لا يملك الصلاحية — راجعه في الإعدادات.	Clé invalide ou sans autorisation — vérifiez-la dans les paramètres.	Invalid key or no permission — check it in settings.
+انتهت الحصة المتاحة لهذا النموذج حاليًا.	Le quota disponible pour ce modèle est épuisé pour le moment.	This model's available quota is used up for now.
+انتهت مهلة الاتصال.	Délai de connexion dépassé.	Connection timed out.
+تعذّر الاتصال — تحقق من الإنترنت.	Connexion impossible — vérifiez Internet.	Couldn't connect — check the internet.
+تعذّر الاتصال:	Connexion impossible :	Couldn't connect:
+رفضت الخدمة الطلب:	Le service a refusé la demande :	The service refused the request:
+رُفض الطلب.	Demande refusée.	Request refused.
+طلبات كثيرة في وقت قصير — سيُعاد المحاولة بعد قليل.	Trop de demandes en peu de temps — nouvelle tentative dans un instant.	Too many requests in a short time — retrying shortly.
+لا يوجد اتصال بالإنترنت.	Pas de connexion Internet.	No internet connection.
+هذا النموذج غير متاح لمفتاحك.	Ce modèle n'est pas disponible pour votre clé.	This model isn't available for your key.
+تعذّر إنشاء الملف	Impossible de créer le fichier	Couldn't create the file
+مشاركة الملف	Partager le fichier	Share the file
+ملف Excel	Fichier Excel	Excel file
+ملف PDF	Fichier PDF	PDF file
+ملف Word	Fichier Word	Word file
+أبيض وأسود	Noir et blanc	Black and white
+أدوات	Outils	Tools
+أرسل الصورة إلى المحادثة	Envoyer l'image dans la discussion	Send the picture to the chat
+أزل الأشخاص في الخلفية	Retire les personnes à l'arrière-plan	Remove the people in the background
+إزالة الخلفية	Supprimer l'arrière-plan	Remove background
+إنشاء صورة	Créer une image	Create an image
+اجعلها لوحة زيتية فنية	Transforme-la en peinture à l'huile artistique	Make it an artistic oil painting
+ارسم	Dessiner	Draw
+اكتب التعديل المطلوب	Écrivez la modification voulue	Write the change you want
+اكتب التعديل: مثال «اجعل الخلفية شاطئًا عند الغروب»	Écrivez la modification : ex. « fais du fond une plage au coucher du soleil »	Write the change: e.g. "make the background a beach at sunset"
+التباين	Contraste	Contrast
+التشبع	Saturation	Saturation
+التقاط صورة	Prendre une photo	Take a photo
+الخلفية الجديدة	Nouvel arrière-plan	New background
+الدفء	Chaleur	Warmth
+السطوع	Luminosité	Brightness
+بارد	Froid	Cool
+بيضاء	Blanc	White
+تحسين تلقائي	Amélioration auto	Auto enhance
+تدوير	Pivoter	Rotate
+تراجع	Annuler	Undo
+تطبيق التعديلات	Appliquer les réglages	Apply adjustments
+تعديل بالذكاء	Modifier avec l'IA	Edit with AI
+تعذّر التعديل	Modification impossible	Couldn't edit
+تعذّر التنفيذ	Exécution impossible	Couldn't do it
+تعذّر الرسم	Dessin impossible	Couldn't draw
+تعذّرت إزالة الخلفية	Impossible de supprimer l'arrière-plan	Couldn't remove the background
+تعذّرت قراءة الصورة	Impossible de lire l'image	Couldn't read the picture
+حسّن جودة الصورة ووضوحها وألوانها	Améliore la qualité, la netteté et les couleurs de l'image	Improve the picture's quality, sharpness and colors
+حوّلها إلى رسم كرتوني جميل	Transforme-la en joli dessin animé	Turn it into a nice cartoon drawing
+حيوي	Vif	Vivid
+دافئ	Chaud	Warm
+درامي	Dramatique	Dramatic
+رُسمت بواسطة {}	Dessinée par {}	Drawn by {}
+زيادة الحدة	Plus de netteté	Sharpen
+سوداء	Noir	Black
+سيبيا	Sépia	Sepia
+سينمائي	Cinéma	Cinematic
+شفافة (PNG)	Transparent (PNG)	Transparent (PNG)
+صِف الصورة أولًا	Décrivez d'abord l'image	Describe the picture first
+صِف الصورة: مثال «قطة ترتدي نظارة شمسية على شاطئ، أسلوب واقعي»	Décrivez l'image : ex. « un chat avec des lunettes de soleil sur une plage, style réaliste »	Describe the picture: e.g. "a cat wearing sunglasses on a beach, realistic style"
+ضبابية (تأثير البورتريه)	Flou (effet portrait)	Blur (portrait effect)
+عتيق	Vintage	Vintage
+غيّر الخلفية إلى استوديو أبيض احترافي	Change le fond en studio blanc professionnel	Change the background to a professional white studio
+فتح صورة	Ouvrir une image	Open a picture
+فلاتر	Filtres	Filters
+قد يكون النموذج قيد التنزيل من Google Play — حاول بعد دقيقة.	Le modèle est peut-être en cours de téléchargement depuis Google Play — réessayez dans une minute.	The model may be downloading from Google Play — try again in a minute.
+قص 16:9	Recadrer 16:9	Crop 16:9
+قص 4:5	Recadrer 4:5	Crop 4:5
+قص مربع	Recadrer en carré	Crop square
+قلب	Retourner	Flip
+كل فلتر يُطبَّق فوق الحالي؛ استعمل زر التراجع في الأعلى للرجوع.	Chaque filtre s'applique par-dessus l'actuel ; utilisez le bouton Annuler en haut pour revenir.	Each filter applies on top of the current one; use the Undo button at the top to go back.
+لا يوجد ما يُتراجع عنه	Rien à annuler	Nothing to undo
+لم يُعثر على عنصر واضح في الصورة	Aucun sujet clair trouvé dans l'image	No clear subject found in the picture
+لون التطبيق	Couleur de l'application	App color
+لوّن الصورة القديمة بالأبيض والأسود	Colorise la vieille photo en noir et blanc	Colorize the old black-and-white photo
+نفّذ بالذكاء الاصطناعي	Exécuter avec l'IA	Do it with AI
+يحتاج مفتاح Gemini بحساب مدفوع أو مفتاح OpenAI. الأدوات والفلاتر وإزالة الخلفية مجانية تمامًا وتعمل على الهاتف.	Nécessite une clé Gemini d'un compte payant ou une clé OpenAI. Les outils, filtres et la suppression d'arrière-plan sont entièrement gratuits et fonctionnent sur le téléphone.	Needs a Gemini key from a paid account or an OpenAI key. The tools, filters and background removal are completely free and run on the phone.
+يحسّن…	Amélioration…	Enhancing…
+يرسم…	Dessin en cours…	Drawing…
+يزيد الحدة…	Augmentation de la netteté…	Sharpening…
+يزيل الخلفية على الهاتف… (أول مرة يُنزَّل نموذج صغير من Google)	Suppression de l'arrière-plan sur le téléphone… (la première fois, un petit modèle est téléchargé depuis Google)	Removing the background on the phone… (the first time, a small model is downloaded from Google)
+يعدّل…	Modification…	Editing…
+تعذّر الاتصال بنموذج المكالمات.	Impossible de joindre le modèle d'appel.	Couldn't reach the call model.
+تعذّر فتح الميكروفون — اسمح للتطبيق باستعماله.	Impossible d'ouvrir le micro — autorisez l'application à l'utiliser.	Couldn't open the microphone — allow the app to use it.
+تعذّر فتح الميكروفون.	Impossible d'ouvrir le micro.	Couldn't open the microphone.
+مفتاح Gemini غير صالح للمكالمات.	Clé Gemini invalide pour les appels.	Gemini key is not valid for calls.
+يتصل…	Connexion…	Connecting…
+يجدّد الاتصال…	Renouvellement de la connexion…	Renewing the connection…
+يعيد الاتصال…	Reconnexion…	Reconnecting…
+(نماذج الصور في Gemini تحتاج حسابًا مدفوعًا)	(les modèles d'images de Gemini nécessitent un compte payant)	(Gemini's image models need a paid account)
+Claude يحتاج مفتاح API من Anthropic (مدفوع حسب الاستعمال، ومنفصل عن اشتراك claude.ai).	Claude nécessite une clé API d'Anthropic (payante à l'usage, distincte de l'abonnement claude.ai).	Claude needs an Anthropic API key (pay-as-you-go, separate from the claude.ai subscription).
+Flux (مجاني، مفتوح المصدر)	Flux (gratuit, open source)	Flux (free, open source)
+Gemini يرسم…	Gemini dessine…	Gemini is drawing…
+Gemini يعدّل الصورة…	Gemini modifie l'image…	Gemini is editing the picture…
+OpenAI يرسم…	OpenAI dessine…	OpenAI is drawing…
+OpenAI يعدّل الصورة…	OpenAI modifie l'image…	OpenAI is editing the picture…
+_(أُوقف)_	_(arrêté)_	_(stopped)_
+{} بايت	{} octets	{} bytes
+{} غ.ب	{} Go	{} GB
+{} ك.ب	{} Ko	{} KB
+{} م.ب	{} Mo	{} MB
+«{}» ستُحذف نهائيًا مع مرفقاتها.	« {} » sera supprimée définitivement avec ses pièces jointes.	"{}" will be deleted permanently with its attachments.
+آراء النماذج	Avis des modèles	Models' opinions
+أجمع قوة Claude وChatGPT وGemini ونماذج مفتوحة المصدر. أرسل سؤالًا أو صورة أو فيديو أو ملفًا، أو اتصل بي صوتيًا.	Je réunis la puissance de Claude, ChatGPT, Gemini et des modèles open source. Envoyez une question, une image, une vidéo ou un fichier, ou appelez-moi.	I bring together the power of Claude, ChatGPT, Gemini and open-source models. Send a question, a picture, a video or a file, or call me.
+أسمعك… تكلّم الآن	Je vous écoute… parlez maintenant	Listening… speak now
+أضف المفتاح	Ajouter la clé	Add the key
+أضف مفاتيح مجانية أخرى من الإعدادات ليستمر العمل دون توقف.	Ajoutez d'autres clés gratuites dans les paramètres pour que tout continue sans interruption.	Add more free keys in settings so it keeps working without stopping.
+أضف مفتاح Gemini المجاني من Google AI Studio (دقيقة واحدة).	Ajoutez la clé Gemini gratuite depuis Google AI Studio (une minute).	Add the free Gemini key from Google AI Studio (one minute).
+أهلًا! أنا Vadila AI	Bonjour ! Je suis Vadila AI	Hello! I'm Vadila AI
+أو: ChatGPT وClaude مجانًا بلا مفتاح (المواقع)	Ou : ChatGPT et Claude gratuits sans clé (les sites)	Or: ChatGPT and Claude free with no key (the sites)
+إرسال	Envoyer	Send
+إرفاق	Joindre	Attach
+إعادة التوليد	Régénérer	Regenerate
+إعادة التوليد بنموذج آخر	Régénérer avec un autre modèle	Regenerate with another model
+إعادة المحاولة	Réessayer	Try again
+إعداد المفاتيح المجانية	Configurer les clés gratuites	Set up the free keys
+إغلاق	Fermer	Close
+إلغاء	Annuler	Cancel
+إملاء صوتي (اضغط مطولًا لتسجيل رسالة صوتية)	Dictée vocale (appui long pour enregistrer un message vocal)	Voice typing (long-press to record a voice message)
+إيقاف	Arrêter	Stop
+ابحث في العناوين…	Rechercher dans les titres…	Search the titles…
+ابحث في الويب عن:	Rechercher sur le web :	Search the web for:
+اختر نموذجًا	Choisir un modèle	Choose a model
+استوديو الصور	Studio photo	Photo studio
+اسم المحادثة	Nom de la discussion	Chat name
+اصنع لي تطبيق أندرويد كاملًا:	Crée-moi une application Android complète :	Make me a complete Android app:
+اضغط مطولًا على محادثة لحذفها.	Appui long sur une discussion pour la supprimer.	Long-press a chat to delete it.
+اكتب أو تكلّم…	Écrivez ou parlez…	Type or speak…
+الأفضل المتاح تلقائيًا	Le meilleur disponible, automatiquement	Best available, automatically
+الإعداد الآن	Configurer maintenant	Set up now
+الإعدادات والمفاتيح	Paramètres et clés	Settings and keys
+التطبيق يعمل فورًا بنموذج مجاني بسيط.\n\nوبلا أي مفتاح: افتح «مجاني بلا مفتاح» لتستعمل ChatGPT وClaude وGemini من مواقعها الرسمية.\n\nلتشغيل القدرات المتقدمة أضف مفاتيح مجانية (كل مفتاح يأخذ دقيقة):\n• Gemini: الصور والفيديو والصوت والمكالمات.\n• Groq: سرعة عالية وبحث في الويب.\n• GitHub: نماذج ChatGPT مجانًا وبناء تطبيقاتك.\n\nمفاتيح Claude وOpenAI مدفوعة حسب الاستعمال، وهي منفصلة عن الاشتراكات الشهرية.	L'application fonctionne tout de suite avec un modèle gratuit simple.\n\nSans aucune clé : ouvrez « Gratuit sans clé » pour utiliser ChatGPT, Claude et Gemini depuis leurs sites officiels.\n\nPour les fonctions avancées, ajoutez des clés gratuites (une minute chacune) :\n• Gemini : images, vidéo, audio et appels.\n• Groq : grande vitesse et recherche web.\n• GitHub : modèles ChatGPT gratuits et compilation de vos applications.\n\nLes clés Claude et OpenAI sont payantes à l'usage, séparées des abonnements mensuels.	The app works right away with a simple free model.\n\nWith no key at all: open "Free, no key" to use ChatGPT, Claude and Gemini from their official sites.\n\nFor the advanced features, add free keys (a minute each):\n• Gemini: pictures, video, audio and calls.\n• Groq: high speed and web search.\n• GitHub: free ChatGPT models and building your apps.\n\nClaude and OpenAI keys are pay-as-you-go, separate from the monthly subscriptions.
+التقاط صورة بالكاميرا	Prendre une photo avec l'appareil	Take a photo with the camera
+الرسالة	Message	Message
+العنوان	Titre	Title
+القائمة	Menu	Menu
+المحادثات	Discussions	Chats
+المحادثات السابقة	Discussions précédentes	Previous chats
+المزيد	Plus	More
+المصادر	Sources	Sources
+النص	Texte	Text
+بحث في الويب	Recherche web	Web search
+برنامج سطح مكتب بلغة Python بواجهة رسومية	Programme de bureau en Python avec interface graphique	Desktop program in Python with a graphical interface
+برنامج لويندوز ولينكس وماك (Python)	Programme pour Windows, Linux et Mac (Python)	Program for Windows, Linux and Mac (Python)
+بلا عنوان	Sans titre	Untitled
+تحديد جزء من النص	Sélectionner une partie du texte	Select part of the text
+تحقّق	Vérifier	Verify
+تحقّق ·	Vérification ·	Check ·
+تحقّق من صحة الإجابة بنموذج آخر	Vérifier la réponse avec un autre modèle	Check the answer with another model
+تسجيل رسالة صوتية	Enregistrer un message vocal	Record a voice message
+تطبيق Flutter يعمل على أندرويد وآيفون وويندوز ولينكس	Application Flutter pour Android, iPhone, Windows et Linux	Flutter app for Android, iPhone, Windows and Linux
+تطبيق أندرويد (APK)	Application Android (APK)	Android app (APK)
+تطبيق أندرويد بلغة Kotlin	Application Android en Kotlin	Android app in Kotlin
+تطبيق لكل الأنظمة: أندرويد وآيفون وويندوز ولينكس (Flutter)	Application pour tous les systèmes : Android, iPhone, Windows et Linux (Flutter)	App for every system: Android, iPhone, Windows and Linux (Flutter)
+تعديل الصور بالوصف يحتاج مفتاح Gemini بحساب مدفوع أو مفتاح OpenAI. جرّب أدوات استوديو الصور المجانية (إزالة الخلفية، التحسين، الفلاتر)، أو موقع Gemini.	Modifier les images par description nécessite une clé Gemini d'un compte payant ou une clé OpenAI. Essayez les outils gratuits du studio photo (suppression d'arrière-plan, amélioration, filtres), ou le site Gemini.	Editing pictures by description needs a Gemini key from a paid account or an OpenAI key. Try the free photo studio tools (background removal, enhance, filters), or the Gemini site.
+تعديل في الاستوديو	Modifier dans le studio	Edit in the studio
+تعديل وإعادة الإرسال	Modifier et renvoyer	Edit and resend
+تعذّر إرفاق ملف:	Impossible de joindre un fichier :	Couldn't attach a file:
+تعذّر الحفظ	Échec de l'enregistrement	Couldn't save
+تعذّر فتح الكاميرا	Impossible d'ouvrir la caméra	Couldn't open the camera
+تعذّر فتح الميكروفون	Impossible d'ouvrir le micro	Couldn't open the microphone
+تعذّرت المشاركة	Partage impossible	Couldn't share
+تفضّل الصورة:	Voici l'image :	Here's the picture:
+تفكير عميق	Réflexion approfondie	Deep thinking
+تلقائي	Auto	Auto
+تنزيل كملف (Word / PDF / Excel)	Télécharger en fichier (Word / PDF / Excel)	Download as a file (Word / PDF / Excel)
+حذف	Supprimer	Delete
+حذف الرسالة	Supprimer le message	Delete message
+حذف المحادثة	Supprimer la discussion	Delete chat
+حذف هذه المحادثة	Supprimer cette discussion	Delete this chat
+حفظ الإجابة كملف	Enregistrer la réponse en fichier	Save the answer as a file
+حفظ في المعرض	Enregistrer dans la galerie	Save to gallery
+حُفظ في التنزيلات/Vadila AI/{}	Enregistré dans Téléchargements/Vadila AI/{}	Saved in Downloads/Vadila AI/{}
+حُفظت في المعرض (Pictures/Vadila AI)	Enregistrée dans la galerie (Pictures/Vadila AI)	Saved to the gallery (Pictures/Vadila AI)
+رسم صورة	Dessiner une image	Draw a picture
+سؤال يحتاج تفكيرًا عميقًا — يختار أقوى نموذج متاح…	Question difficile — choix du modèle le plus puissant…	A hard question — choosing the strongest model…
+ستُحذف هذه المحادثة نهائيًا.	Cette discussion sera supprimée définitivement.	This chat will be deleted permanently.
+سيفكّر بعمق ويستعمل أقوى نموذج متاح (أبطأ قليلًا)	Il réfléchira en profondeur avec le modèle le plus puissant (un peu plus lent)	It will think deeply with the strongest model (a little slower)
+سيكتبه Claude (الأقوى في البرمجة)	Claude l'écrira (le meilleur en programmation)	Claude will write it (the best at coding)
+صنع تطبيق	Créer une app	Make an app
+صنع تطبيق أو برنامج	Créer une application ou un programme	Make an app or a program
+صور من المعرض	Photos de la galerie	Photos from the gallery
+صِف الصورة التي تريدها، أو أرفق صورة واكتب التعديل…	Décrivez l'image voulue, ou joignez une image et écrivez la modification…	Describe the picture you want, or attach one and write the change…
+صِف فكرتك بالتفصيل: ما الذي يفعله، الشاشات، الألوان…	Décrivez votre idée en détail : ce qu'elle fait, les écrans, les couleurs…	Describe your idea in detail: what it does, the screens, the colors…
+عدّلتُ الصورة كما طلبت.	J'ai modifié l'image comme demandé.	I edited the picture as you asked.
+فيديو	Vidéo	Video
+قراءة بصوت	Lire à voix haute	Read aloud
+كود	Code	Code
+لا توجد محادثات بعد.	Aucune discussion pour l'instant.	No chats yet.
+لا يوجد تطبيق كاميرا	Aucune application appareil photo	No camera app
+لاحقًا	Plus tard	Later
+لتحصل على القوة الكاملة (تحليل الصور والفيديو، المكالمات الطبيعية، البحث، Claude وChatGPT) أضف مفتاحًا مجانيًا واحدًا على الأقل — Gemini أولًا.	Pour toute la puissance (images et vidéo, appels naturels, recherche, Claude et ChatGPT), ajoutez au moins une clé gratuite — Gemini d'abord.	For the full power (pictures and video, natural calls, search, Claude and ChatGPT), add at least one free key — Gemini first.
+لتحليل الصور أضف مفتاح Gemini المجاني من الإعدادات (أو مفتاح Claude أو OpenAI أو رمز GitHub).	Pour analyser des images, ajoutez la clé Gemini gratuite dans les paramètres (ou une clé Claude ou OpenAI, ou un jeton GitHub).	To analyze pictures, add the free Gemini key in settings (or a Claude or OpenAI key, or a GitHub token).
+لتحليل الفيديو أضف مفتاح Gemini المجاني من الإعدادات.	Pour analyser des vidéos, ajoutez la clé Gemini gratuite dans les paramètres.	To analyze videos, add the free Gemini key in settings.
+لفهم الرسائل والملفات الصوتية أضف مفتاح Gemini أو Groq (كلاهما مجاني) من الإعدادات.	Pour comprendre les messages et fichiers audio, ajoutez une clé Gemini ou Groq (gratuites) dans les paramètres.	To understand voice messages and audio files, add a Gemini or Groq key (both free) in settings.
+للوصول إلى نماذج ChatGPT مجانًا أضف رمز GitHub (مجاني)، أو مفتاح OpenAI المدفوع.	Pour les modèles ChatGPT gratuits, ajoutez un jeton GitHub (gratuit) ou une clé OpenAI payante.	For free ChatGPT models, add a GitHub token (free) or a paid OpenAI key.
+ماذا تريد أن تصنع؟	Que voulez-vous créer ?	What do you want to make?
+مجاني بلا مفتاح	Gratuit sans clé	Free, no key
+مجلس الثلاثة	Conseil des trois	Council of three
+مجلس الثلاثة ·	Conseil des trois ·	Council of three ·
+محادثة	Discussion	Chat
+محادثة جديدة	Nouvelle discussion	New chat
+مرحبًا بك في Vadila AI	Bienvenue dans Vadila AI	Welcome to Vadila AI
+مشاركة	Partager	Share
+مشاركة الصورة	Partager l'image	Share the picture
+مشاركة المحادثة	Partager la discussion	Share the chat
+مكالمة صوتية	Appel vocal	Voice call
+ملف أو مستند (PDF، Word، Excel…)	Fichier ou document (PDF, Word, Excel…)	File or document (PDF, Word, Excel…)
+موقع ويب	Site web	Website
+موقع ويب (HTML وCSS وJavaScript) يعمل مباشرة	Site web (HTML, CSS et JavaScript) prêt à l'emploi	Website (HTML, CSS and JavaScript) that works right away
+نسخ	Copier	Copy
+نسخ النص	Copier le texte	Copy text
+نموذج محدد…	Modèle précis…	Specific model…
+يترجم الوصف…	Traduction de la description…	Translating the description…
+يجهّز المرفقات…	Préparation des pièces jointes…	Preparing the attachments…
+يحتاج التطبيق إذن الميكروفون لهذه الميزة.	L'application a besoin du micro pour cette fonction.	The app needs the microphone for this feature.
+يرسم مجانًا (Flux)…	Dessin gratuit (Flux)…	Drawing for free (Flux)…
+يعمل الآن بنموذج مجاني بسيط	Fonctionne avec un modèle gratuit simple	Running on a simple free model
+• بحث في الويب	• Recherche web	• Web search
+• تفكير عميق	• Réflexion approfondie	• Deep thinking
+• رسم	• Dessin	• Drawing
+▸ آراء النماذج ({}) — اضغط للعرض	▸ Avis des modèles ({}) — toucher pour voir	▸ Models' opinions ({}) — tap to view
+🌐 ابحث عن آخر الأخبار	🌐 Chercher les dernières nouvelles	🌐 Find the latest news
+🎙 تسجيل رسالة صوتية	🎙 Enregistrer un message vocal	🎙 Record a voice message
+🎙 مكالمة صوتية	🎙 Appel vocal	🎙 Voice call
+🎨 ارسم صورة	🎨 Dessiner une image	🎨 Draw a picture
+📄 لخّص مستندًا	📄 Résumer un document	📄 Summarize a document
+📦 المشروع: {} ملف — تنزيل أو بناء	📦 Le projet : {} fichiers — télécharger ou compiler	📦 The project: {} files — download or build
+📱 اصنع تطبيق أندرويد	📱 Créer une application Android	📱 Make an Android app
+📷 حلّل صورة	📷 Analyser une image	📷 Analyze a picture
+تحويل الكلام إلى نص يحتاج مفتاح Groq أو Gemini (كلاهما مجاني) — أضفه من الإعدادات.	La transcription nécessite une clé Groq ou Gemini (gratuites) — ajoutez-la dans les paramètres.	Speech-to-text needs a Groq or Gemini key (both free) — add it in settings.
+تعذّر فتح الملف	Impossible d'ouvrir le fichier	Couldn't open the file
+تعذّرت قراءة الصوت في «{}»	Impossible de lire l'audio dans « {} »	Couldn't read the audio in "{}"
+(تجريبي)	(expérimental)	(preview)
+المفتاح	Clé	Key
+المفتاح (اختياري)	Clé (facultative)	Key (optional)
+خادمك الخاص (Ollama / LM Studio)	Votre propre serveur (Ollama / LM Studio)	Your own server (Ollama / LM Studio)
+خطة «Experiment» مجانية بحدود سخية.	Offre « Experiment » gratuite aux limites généreuses.	Free "Experiment" plan with generous limits.
+رمز GitHub (ghp_…)	Jeton GitHub (ghp_…)	GitHub token (ghp_…)
+شغّل نموذجًا مفتوح المصدر على حاسوبك (مع كرت الشاشة) واستعمله بلا حدود عبر شبكة البيت. اكتب العنوان مثل http://192.168.1.5:11434/v1	Faites tourner un modèle open source sur votre ordinateur (avec carte graphique) et utilisez-le sans limite via le réseau de la maison. Écrivez l'adresse, ex. http://192.168.1.5:11434/v1	Run an open-source model on your computer (with a graphics card) and use it without limits over your home network. Write the address, e.g. http://192.168.1.5:11434/v1
+عشرات النماذج المفتوحة المصدر المجانية (:free).	Des dizaines de modèles open source gratuits (:free).	Dozens of free open-source models (:free).
+مجاني بحسابك في GitHub: نماذج ChatGPT بحصة يومية صغيرة، والمفتاح نفسه يبني تطبيقاتك تلقائيًا.	Gratuit avec votre compte GitHub : modèles ChatGPT avec un petit quota quotidien, et la même clé compile vos applications.	Free with your GitHub account: ChatGPT models with a small daily quota, and the same key builds your apps.
+مجاني بحصة يومية. يفهم الصور والفيديو والصوت وملفات PDF، ويُجري المكالمات الصوتية الطبيعية بكل اللغات.	Gratuit avec quota quotidien. Comprend images, vidéo, audio et PDF, et passe des appels vocaux naturels dans toutes les langues.	Free with a daily quota. Understands pictures, video, audio and PDF files, and makes natural voice calls in every language.
+مجاني وسريع بنماذج مفتوحة المصدر.	Gratuit et rapide, modèles open source.	Free and fast, with open-source models.
+مجاني وسريع جدًا بنماذج مفتوحة المصدر، ويبحث في الويب مجانًا، ويحوّل الصوت إلى نص.	Gratuit et très rapide, modèles open source ; recherche web gratuite et transcription de la voix.	Free and very fast, with open-source models; free web search and speech-to-text.
+مدفوع حسب الاستعمال (منفصل عن اشتراك ChatGPT Plus).	Payant à l'usage (distinct de l'abonnement ChatGPT Plus).	Pay-as-you-go (separate from the ChatGPT Plus subscription).
+مدفوع حسب الاستعمال (منفصل عن اشتراك claude.ai). الأقوى في البرمجة والكتابة والتحليل.	Payant à l'usage (distinct de l'abonnement claude.ai). Le meilleur en programmation, rédaction et analyse.	Pay-as-you-go (separate from the claude.ai subscription). The best at coding, writing and analysis.
+مدفوع لكنه رخيص جدًا.	Payant mais très bon marché.	Paid but very cheap.
+مدفوع.	Payant.	Paid.
+منصة مفتوحة المصدر؛ مفتاحها المجاني يتيح نماذج إضافية.	Plateforme open source ; sa clé gratuite donne accès à d'autres modèles.	Open-source platform; its free key unlocks more models.
+نموذج مفتوح المصدر صغير يعمل فورًا دون تسجيل (أبطأ وأضعف). يُستعمل كآخر احتياط.	Petit modèle open source qui marche tout de suite sans inscription (plus lent et plus faible). Utilisé en dernier recours.	Small open-source model that works right away with no sign-up (slower and weaker). Used as a last resort.
+تعذّرت معالجة الملف لدى Google	Google n'a pas pu traiter le fichier	Google couldn't process the file
+فشل رفع الملف	Échec de l'envoi du fichier	File upload failed
+لا صوت في الرد	Pas de son dans la réponse	No audio in the reply
+لا يتوفر نموذج	Aucun modèle disponible	No model available
+لا يتوفر نموذج صوت	Aucun modèle vocal disponible	No voice model available
+لا يتوفر نموذج صور	Aucun modèle d'image disponible	No image model available
+لم تصل صورة	Aucune image reçue	No picture received
+لم تُرجع OpenAI صورة	OpenAI n'a pas renvoyé d'image	OpenAI returned no picture
+لم يُرجع Google رابط الرفع	Google n'a pas renvoyé l'adresse d'envoi	Google returned no upload address
+لم يُرجع النموذج صورة	Le modèle n'a pas renvoyé d'image	The model returned no picture
+_(انقطع الرد: {})_	_(réponse interrompue : {})_	_(reply cut off: {})_
+{} بطيء — يجرّب {} معه…	{} est lent — essai de {} en parallèle…	{} is slow — trying {} alongside…
+{} مزدحم	{} est saturé	{} is busy
+{} يكتب…	{} écrit…	{} is writing…
+{} — يتحوّل إلى {}…	{} — passage à {}…	{} — switching to {}…
+{}: يعيد المحاولة…	{} : nouvelle tentative…	{}: trying again…
+أُوقف	Arrêté	Stopped
+الخدمة مشغولة	service occupé	service busy
+المجلس:	Le conseil :	The council:
+الملف أكبر من حدّه	fichier trop volumineux	file too large
+انتهت حصة {}	Quota de {} épuisé	{} quota used up
+انقطع الاتصال	connexion coupée	connection lost
+تعذّر {} ({})	Échec de {} ({})	{} failed ({})
+تعذّر:	Échec :	Failed:
+خطأ	Erreur	Error
+رد فارغ	réponse vide	empty reply
+رفض الطلب	demande refusée	request refused
+غير متاح لمفتاحك	indisponible pour votre clé	not available for your key
+لا يوجد إنترنت — يجيب دون بحث	Pas d'Internet — réponse sans recherche	No internet — answering without search
+لا يوجد نموذج متاح	Aucun modèle disponible	No model available
+لا يوجد نموذج متاح — أضف مفتاحًا في الإعدادات.	Aucun modèle disponible — ajoutez une clé dans les paramètres.	No model available — add a key in settings.
+لم يُجب أي نموذج:	Aucun modèle n'a répondu :	No model answered:
+مفتاح {} غير صالح	Clé {} invalide	{} key is invalid
+ويكيبيديا: {}	Wikipédia : {}	Wikipedia: {}
+يبحث في ويكيبيديا…	Recherche sur Wikipédia…	Searching Wikipedia…
+يجمع الإجابات في جواب واحد…	Fusion des réponses en une seule…	Merging the answers into one…
+يحوّل الكلام في «{}» إلى نص…	Transcription de « {} »…	Transcribing "{}"…
+يقرأ {} روابط معًا…	Lecture de {} liens en même temps…	Reading {} links at once…
+يقرأ الرابط {}…	Lecture du lien {}…	Reading the link {}…
+Create Key ← انسخه. النماذج المجانية تنتهي بـ :free	Create Key ← copiez-la. Les modèles gratuits se terminent par :free	Create Key ← copy it. Free models end with :free
+Create Key ← انسخه. يحتاج رصيدًا مدفوعًا في Anthropic Console.	Create Key ← copiez-la. Nécessite un crédit payant dans l'Anthropic Console.	Create Key ← copy it. Needs paid credit in the Anthropic Console.
+Create new secret key ← انسخه. يحتاج رصيدًا مدفوعًا.	Create new secret key ← copiez-la. Nécessite un crédit payant.	Create new secret key ← copy it. Needs paid credit.
+Duck.ai وChatGPT وClaude وGemini من مواقعها الرسمية داخل التطبيق: مجانًا ودون أي مفتاح، ولكل موقع حدّه اليومي المجاني.	Duck.ai, ChatGPT, Claude et Gemini depuis leurs sites officiels dans l'application : gratuits et sans aucune clé, chaque site avec sa limite quotidienne gratuite.	Duck.ai, ChatGPT, Claude and Gemini from their official sites inside the app: free and with no key at all; each site has its own free daily limit.
+Vadila AI — الإصدار {}\nمفتوح المصدر: الكود كاملًا في مستودعك على GitHub.\n\nبصراحة: الخدمات السحابية المجانية لها حصص يومية، والتطبيق يطيل العمل بالتنقل بينها. وبلا أي مفتاح تستعمل ChatGPT وClaude وGemini من مواقعها الرسمية داخل التطبيق، بحدّها اليومي المجاني. ومفاتيح Claude وOpenAI تُدفع حسب الاستعمال ولا تعمل باشتراك claude.ai أو ChatGPT Plus. تُحفظ المفاتيح داخل هاتفك فقط وتُرسل مباشرة إلى كل خدمة.	Vadila AI — version {}\nOpen source : tout le code est dans votre dépôt GitHub.\n\nFranchement : les services en ligne gratuits ont des quotas quotidiens, et l'application prolonge le travail en passant de l'un à l'autre. Sans aucune clé, vous utilisez ChatGPT, Claude et Gemini depuis leurs sites officiels dans l'application, avec leur limite quotidienne gratuite. Les clés Claude et OpenAI sont payantes à l'usage et ne fonctionnent pas avec un abonnement claude.ai ou ChatGPT Plus. Les clés restent sur votre téléphone et sont envoyées directement à chaque service.	Vadila AI — version {}\nOpen source: all the code is in your GitHub repository.\n\nHonestly: free online services have daily quotas, and the app keeps working longer by moving between them. With no key at all, you use ChatGPT, Claude and Gemini from their official sites inside the app, with their free daily limit. Claude and OpenAI keys are pay-as-you-go and don't work with a claude.ai or ChatGPT Plus subscription. Keys stay on your phone and are sent directly to each service.
+{} (افتراضي)	{} (par défaut)	{} (default)
+أنشئ مفتاحًا وانسخه هنا.	Créez une clé et collez-la ici.	Create a key and paste it here.
+إرسال الإملاء الصوتي تلقائيًا عند التوقف عن الكلام	Envoyer la dictée automatiquement quand vous cessez de parler	Send the dictation automatically when you stop talking
+إظهار المفتاح	Afficher la clé	Show the key
+احصل على مفتاح	Obtenir une clé	Get a key
+اختر خطة Experiment المجانية ثم أنشئ مفتاحًا.	Choisissez l'offre gratuite Experiment puis créez une clé.	Choose the free Experiment plan, then create a key.
+اردو	Ourdou	Urdu
+استعادة التعليمات الأصلية	Restaurer les instructions d'origine	Restore the original instructions
+اسم النموذج	Nom du modèle	Model name
+افتح المواقع المجانية الآن	Ouvrir les sites gratuits maintenant	Open the free sites now
+افتح المواقع المجانية عند تشغيل التطبيق	Ouvrir les sites gratuits au démarrage de l'application	Open the free sites when the app starts
+اقتراح أسئلة متابعة بعد كل إجابة	Proposer des questions de suivi après chaque réponse	Suggest follow-up questions after each answer
+اكتب اسم نموذج آخر…	Écrire le nom d'un autre modèle…	Type another model's name…
+اكتب كيف تريد أن يتصرف…	Écrivez comment il doit se comporter…	Write how it should behave…
+الذاكرة فارغة — قل له مثلًا: «تذكّر أن اسمي …»	La mémoire est vide — dites-lui par exemple : « Souviens-toi que je m'appelle … »	Memory is empty — tell it, e.g. "Remember that my name is …"
+الذكاء	Intelligence	Intelligence
+السرعة: إن تأخر نموذج في البدء شغّل نموذجًا ثانيًا معه وخذ الأسرع	Vitesse : si un modèle tarde à démarrer, en lancer un second en parallèle et garder le plus rapide	Speed: if a model is slow to start, run a second one alongside and keep the faster
+السمة	Thème	Theme
+الصوت والمكالمات	Voix et appels	Voice and calls
+الصور	Images	Pictures
+العربية	Arabe	Arabic
+العربية (المغرب)	Arabe (Maroc)	Arabic (Morocco)
+العربية (مصر)	Arabe (Égypte)	Arabic (Egypt)
+المظهر	Apparence	Appearance
+المفاتيح	Clés	Keys
+النموذج المفضّل — {}	Modèle préféré — {}	Preferred model — {}
+انزل إلى الأسفل ← Generate token ← انسخ الرمز (يبدأ بـ ghp_).	Descendez ← Generate token ← copiez le jeton (commence par ghp_).	Scroll down ← Generate token ← copy the token (starts with ghp_).
+بلا مفتاح	Sans clé	No key
+تعليمات المساعد	Instructions de l'assistant	Assistant instructions
+تغيير النموذج المفضّل…	Changer le modèle préféré…	Change the preferred model…
+تفعيل / إيقاف	Activer / désactiver	Turn on / off
+تفكير عميق تلقائي للأسئلة الصعبة (رياضيات، برمجة، تحليل)	Réflexion approfondie automatique pour les questions difficiles (maths, programmation, analyse)	Automatic deep thinking for hard questions (maths, coding, analysis)
+تنزيل Ollama	Télécharger Ollama	Download Ollama
+حذف من الذاكرة	Supprimer de la mémoire	Remove from memory
+حفظ واختبار	Enregistrer et tester	Save and test
+حول التطبيق	À propos	About
+رجوع	Retour	Back
+سجّل الدخول ← Create API Key ← انسخه.	Connectez-vous ← Create API Key ← copiez-la.	Sign in ← Create API Key ← copy it.
+سجّل بحساب Google ← Create API key ← انسخ المفتاح والصقه هنا.	Connectez-vous avec Google ← Create API key ← copiez la clé et collez-la ici.	Sign in with Google ← Create API key ← copy the key and paste it here.
+سينسى المساعد كل ما تعلّمه عنك.	L'assistant oubliera tout ce qu'il a appris sur vous.	The assistant will forget everything it learned about you.
+شخصية المساعد	Personnalité de l'assistant	Assistant's personality
+صوت القراءة	Voix de lecture	Reading voice
+صوت المكالمة	Voix d'appel	Call voice
+صوت الهاتف	Voix du téléphone	Phone voice
+صوت طبيعي (Gemini)	Voix naturelle (Gemini)	Natural voice (Gemini)
+طولي	Portrait	Portrait
+عريض	Paysage	Landscape
+فارسی	Persan	Persian
+فتح المستودع (الكود المصدري)	Ouvrir le dépôt (code source)	Open the repository (source code)
+قراءة كل رد بصوت تلقائيًا	Lire chaque réponse à voix haute automatiquement	Read every reply aloud automatically
+كل خدمة تحتاج مفتاحًا (API key) خاصًا بها. ابدأ بالمجانية: Gemini ثم Groq ثم GitHub. عندما تنتهي حصة خدمة ينتقل التطبيق تلقائيًا إلى التالية، فلا يتوقف عن العمل.	Chaque service a besoin de sa propre clé (API key). Commencez par les gratuites : Gemini, puis Groq, puis GitHub. Quand le quota d'un service est épuisé, l'application passe automatiquement au suivant, sans s'arrêter.	Each service needs its own key (API key). Start with the free ones: Gemini, then Groq, then GitHub. When a service's quota runs out, the app moves to the next one automatically, so it never stops.
+لغة الإملاء الصوتي	Langue de la dictée	Dictation language
+لغة الهاتف	Langue du téléphone	Phone language
+ما يتذكّره عنك ({}) — اضغط على معلومة لحذفها:	Ce qu'il retient de vous ({}) — touchez une info pour la supprimer :	What it remembers about you ({}) — tap an item to delete it:
+متوقف	Désactivé	Off
+مثال: {}	Exemple : {}	Example: {}
+مجاني	Gratuit	Free
+محرك القراءة بصوت	Moteur de lecture à voix haute	Read-aloud engine
+مدفوع	Payant	Paid
+مربع	Carré	Square
+مسح	Effacer	Clear
+مسح الذاكرة	Effacer la mémoire	Clear memory
+مسح الذاكرة كلها	Effacer toute la mémoire	Clear all memory
+مفعّل ✓	Activé ✓	On ✓
+مقاس الصور المرسومة	Format des images dessinées	Size of drawn pictures
+مكالمة بلا صدى: لا يسمعك أثناء كلامه (فعّله إن ردّ على نفسه)	Appel sans écho : il ne vous entend pas pendant qu'il parle (activez-le s'il se répond à lui-même)	Echo-free call: it doesn't hear you while it speaks (turn on if it answers itself)
+نموذج صور Gemini (اختياري)	Modèle d'images Gemini (facultatif)	Gemini image model (optional)
+نموذج صور OpenAI (اختياري)	Modèle d'images OpenAI (facultatif)	OpenAI image model (optional)
+يبحث في الويب ويقرأ الروابط ويحسب بنفسه عند الحاجة	Cherche sur le web, lit les liens et calcule tout seul si besoin	Searches the web, reads links and calculates on its own when needed
+يتذكّر ما تخبره به عن نفسك (يُحفظ في هاتفك فقط)	Retient ce que vous lui dites sur vous (enregistré seulement sur votre téléphone)	Remembers what you tell it about yourself (kept only on your phone)
+يختبر…	Test en cours…	Testing…
+يعطي الأسئلة الصعبة لأقوى نموذج عندك (مع المفاتيح المدفوعة قد يكلّف أكثر)	Confie les questions difficiles à votre modèle le plus puissant (avec des clés payantes, cela peut coûter plus)	Gives hard questions to your strongest model (with paid keys it may cost more)
+يُستعمل أولًا ✓ (اضغط للتغيير)	Utilisé en premier ✓ (toucher pour changer)	Used first ✓ (tap to change)
+يُستعمل بعد الخدمات السحابية (اضغط ليكون أولًا)	Utilisé après les services en ligne (toucher pour le mettre en premier)	Used after the online services (tap to put it first)
+— {} نموذجًا متاحًا	— {} modèles disponibles	— {} models available
+— غير مضبوط	— non configuré	— not set up
+• النموذج المفضّل:	• Modèle préféré :	• Preferred model:
+✓ الرمز صالح لبناء التطبيقات (@{})، لكن نماذج GitHub تحتاج صلاحية models — استعمل رمزًا كلاسيكيًا.	✓ Le jeton est valide pour compiler des applications (@{}), mais les modèles GitHub exigent le droit models — utilisez un jeton classique.	✓ The token works for building apps (@{}), but GitHub models need the models permission — use a classic token.
+✓ مضبوط	✓ Configuré	✓ Set up
+✓ مفعّل (احتياطي أخير)	✓ Activé (dernier recours)	✓ On (last resort)
+✗ المفتاح غير صالح — تأكد من نسخه كاملًا.	✗ Clé invalide — vérifiez qu'elle est copiée en entier.	✗ Invalid key — make sure it's copied in full.
+✗ تعذّر الاتصال:	✗ Connexion impossible :	✗ Couldn't connect:
+اسم غير معروف: {}	Nom inconnu : {}	Unknown name: {}
+التعبير ناقص	Expression incomplète	Incomplete expression
+المضروب لأعداد صحيحة من 0 إلى 170	La factorielle est pour les entiers de 0 à 170	Factorial is for whole numbers from 0 to 170
+دالة غير معروفة: {}	Fonction inconnue : {}	Unknown function: {}
+رمز غير متوقع: '{}'	Symbole inattendu : '{}'	Unexpected symbol: '{}'
+غير معرّف	Indéfini	Undefined
+قوس مفتوح	Parenthèse non fermée	Unclosed bracket
+Achernar — امرأة، رقيقة	Achernar — femme, douce	Achernar — woman, soft
+Algenib — رجل، أجش	Algenib — homme, rauque	Algenib — man, gravelly
+Alnilam — رجل، حازم	Alnilam — homme, ferme	Alnilam — man, firm
+Aoede — امرأة، نسيمية	Aoede — femme, aérienne	Aoede — woman, breezy
+Charon — رجل، رصين	Charon — homme, posé	Charon — man, measured
+Despina — امرأة، ناعمة	Despina — femme, suave	Despina — woman, smooth
+Fenrir — رجل، حماسي	Fenrir — homme, enthousiaste	Fenrir — man, excitable
+Gacrux — امرأة، ناضجة	Gacrux — femme, mûre	Gacrux — woman, mature
+Iapetus — رجل، واضح	Iapetus — homme, clair	Iapetus — man, clear
+Kore — امرأة، واثقة	Kore — femme, assurée	Kore — woman, confident
+Leda — امرأة، شابة	Leda — femme, jeune	Leda — woman, youthful
+Orus — رجل، ثابت	Orus — homme, stable	Orus — man, steady
+Puck — رجل، مرح	Puck — homme, enjoué	Puck — man, upbeat
+Sadaltager — رجل، مثقف	Sadaltager — homme, cultivé	Sadaltager — man, knowledgeable
+Schedar — رجل، هادئ	Schedar — homme, calme	Schedar — man, calm
+Sulafat — امرأة، دافئة	Sulafat — femme, chaleureuse	Sulafat — woman, warm
+Vindemiatrix — امرأة، لطيفة	Vindemiatrix — femme, gentille	Vindemiatrix — woman, gentle
+Zephyr — امرأة، مشرقة	Zephyr — femme, lumineuse	Zephyr — woman, bright
+اسمح للتطبيق باستعمال الميكروفون.	Autorisez l'application à utiliser le micro.	Allow the app to use the microphone.
+التعرّف على الكلام غير متاح على هذا الهاتف (ثبّت تطبيق Google).	La reconnaissance vocale n'est pas disponible sur ce téléphone (installez l'application Google).	Speech recognition isn't available on this phone (install the Google app).
+التعرّف على الكلام يحتاج اتصالًا بالإنترنت.	La reconnaissance vocale nécessite Internet.	Speech recognition needs an internet connection.
+تعذّر الإملاء الصوتي (رمز {}).	Échec de la dictée (code {}).	Dictation failed (code {}).
+لغة الإملاء غير مدعومة — غيّرها من الإعدادات.	Langue de dictée non prise en charge — changez-la dans les paramètres.	Dictation language not supported — change it in settings.
+رفض النموذج الإجابة لأسباب تتعلق بالأمان ({})	Le modèle a refusé de répondre pour des raisons de sécurité ({})	The model declined to answer for safety reasons ({})
+رفض النموذج الطلب (السبب: {})	Le modèle a refusé la demande (raison : {})	The model refused the request (reason: {})
+يبحث في الويب…	Recherche sur le web…	Searching the web…
+يبحث: {}	Recherche : {}	Searching: {}
+تعذّر فتح الرابط	Impossible d'ouvrir le lien	Couldn't open the link
+فاتح	Clair	Light
+ليلي	Nuit	Night
+موافق	OK	OK
+نسخ الكل	Tout copier	Copy all
+نص	Texte	Text
+نُسخ	Copié	Copied
+هادئ	Calme	Calm
+Google لا يسمح بتسجيل الدخول داخل التطبيقات؛ سجّل الدخول هنا بالبريد الإلكتروني.	Google n'autorise pas la connexion dans les applications ; connectez-vous ici avec votre e-mail.	Google doesn't allow signing in inside apps; sign in here with your email.
+إعادة تحميل	Recharger	Reload
+اختر ملفًا	Choisir un fichier	Choose a file
+المحادثة الذكية	Discussion intelligente	Smart chat
+انسخ الإجابة أولًا بزر النسخ في الموقع، ثم اضغط هنا	Copiez d'abord la réponse avec le bouton copier du site, puis touchez ici	First copy the answer with the site's copy button, then tap here
+تحويل الإجابة المنسوخة إلى ملف	Convertir la réponse copiée en fichier	Turn the copied answer into a file
+تعذّر التنزيل	Échec du téléchargement	Download failed
+تعذّر حفظ الملف	Impossible d'enregistrer le fichier	Couldn't save the file
+حوّل الإجابة المنسوخة إلى	Convertir la réponse copiée en	Turn the copied answer into
+سجّل الدخول بالبريد الإلكتروني (حساب مجاني)	Connectez-vous avec votre e-mail (compte gratuit)	Sign in with your email (free account)
+لا يوجد متصفح لفتح الرابط	Aucun navigateur pour ouvrir le lien	No browser to open the link
+نماذج ChatGPT وClaude مجانًا دون حساب (بحدّ يومي)	Modèles ChatGPT et Claude gratuits sans compte (limite quotidienne)	ChatGPT and Claude models free with no account (daily limit)
+يعمل دون حساب، أو سجّل الدخول بالبريد الإلكتروني	Fonctionne sans compte, ou connectez-vous avec votre e-mail	Works with no account, or sign in with your email
+يفتح في Chrome بحساب Google الذي في هاتفك	S'ouvre dans Chrome avec le compte Google de votre téléphone	Opens in Chrome with the Google account on your phone
+يُنزَّل في التنزيلات/Vadila AI: {}	Téléchargement dans Téléchargements/Vadila AI : {}	Downloading to Downloads/Vadila AI: {}
+يبحث في {} اتجاهات معًا…	Recherche dans {} directions à la fois…	Searching {} directions at once…
+يخطط للبحث…	Préparation de la recherche…	Planning the research…
+يكتب التقرير…	Rédaction du rapport…	Writing the report…
+Excel إلى PDF	Excel vers PDF	Excel to PDF
+PDF إلى Excel	PDF vers Excel	PDF to Excel
+PDF إلى Word	PDF vers Word	PDF to Word
+PDF إلى صور	PDF vers images	PDF to pictures
+Word إلى PDF	Word vers PDF	Word to PDF
+انتظر حتى ينتهي التحويل الحالي	Attendez la fin de la conversion en cours	Wait until the current conversion finishes
+تعذّر التحويل	Conversion impossible	Conversion failed
+تعذّر التحويل:	Conversion impossible :	Conversion failed:
+تعذّرت قراءة الملف	Impossible de lire le fichier	Couldn't read the file
+صفحة {} / {}	Page {} / {}	Page {} / {}
+صور إلى PDF	Images vers PDF	Pictures to PDF
+صورة {} / {}	Image {} / {}	Picture {} / {}
+صورة إلى Excel (قراءة الجدول)	Image vers Excel (lecture du tableau)	Picture to Excel (reads the table)
+صورة إلى Word (قراءة النص)	Image vers Word (lecture du texte)	Picture to Word (reads the text)
+فتح	Ouvrir	Open
+لا يوجد تطبيق لفتح هذا الملف	Aucune application pour ouvrir ce fichier	No app to open this file
+هذا التحويل يحتاج مفتاح Gemini المجاني — أضفه من الإعدادات.	Cette conversion nécessite la clé Gemini gratuite — ajoutez-la dans les paramètres.	This conversion needs the free Gemini key — add it in settings.
+يحوّل…	Conversion…	Converting…
+يقرأ الملف…	Lecture du fichier…	Reading the file…
+يُحفظ الناتج في التنزيلات/Vadila AI. التحويل إلى PDF وإلى صور يعمل على الهاتف؛ وقراءة PDF أو صورة إلى Word أو Excel يقوم بها الذكاء الاصطناعي.	Le résultat est enregistré dans Téléchargements/Vadila AI. La conversion en PDF et en images se fait sur le téléphone ; la lecture d'un PDF ou d'une image vers Word ou Excel est faite par l'IA.	The result is saved in Downloads/Vadila AI. Converting to PDF and to pictures happens on the phone; reading a PDF or a picture into Word or Excel is done by the AI.
+✓ تم التحويل: {} ملف في التنزيلات/Vadila AI	✓ Converti : {} fichier(s) dans Téléchargements/Vadila AI	✓ Converted: {} file(s) in Downloads/Vadila AI
+بحث عميق	Recherche approfondie	Deep search
+تحويل الملفات	Convertir des fichiers	Convert files
+يبحث من عدة اتجاهات معًا ثم يكتب تقريرًا مفصلًا بالمصادر	Il cherche dans plusieurs directions à la fois, puis rédige un rapport détaillé avec les sources	It searches several directions at once, then writes a detailed report with sources
+• بحث عميق	• Recherche approfondie	• Deep search
+استوديو الصور (تعديل الصور)	Studio photo (retouche d'images)	Photo studio (edit pictures)
+تحويل الملفات (PDF وWord وExcel والصور)	Convertir des fichiers (PDF, Word, Excel, images)	Convert files (PDF, Word, Excel, pictures)
+رسم صورة بالوصف (مجاني)	Dessiner une image d'après une description (gratuit)	Draw a picture from a description (free)

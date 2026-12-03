@@ -153,7 +153,7 @@ object Builder {
             val box = LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(p.surface)
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                layoutDirection = Lang.dir
                 setPadding(dp(18), dp(16), dp(18), dp(14))
             }
             box.addView(Ui.text(act, 18f, p.text, true).apply { text = "بناء: " + type.label })

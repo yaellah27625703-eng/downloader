@@ -73,7 +73,7 @@ class WebActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(p.bg)
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = Lang.dir
         }
         val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -83,7 +83,7 @@ class WebActivity : Activity() {
         top.addView(Ui.iconButton(this, R.drawable.ic_forward, p.text, "المحادثة الذكية") { finish() })
         chips = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) }, Ui.lp(0, Ui.WRAP, 1f))
-        top.addView(Ui.iconButton(this, R.drawable.ic_file, p.text, "تحويل الإجابة المنسوخة إلى ملف") { exportCopied() })
+        top.addView(Ui.iconButton(this, R.drawable.ic_more, p.text, "أدوات") { tools() })
         top.addView(Ui.iconButton(this, R.drawable.ic_refresh, p.text, "إعادة تحميل") { views[current]?.reload() })
         root.addView(top)
         bar = Ui.progress(this, horizontal = true).apply { max = 100; visibility = View.GONE }
@@ -299,6 +299,44 @@ class WebActivity : Activity() {
             Ui.toast(this, if (uri != null) "حُفظ في التنزيلات/Vadila AI/$name" else "تعذّر الحفظ")
         } catch (e: Exception) {
             Ui.toast(this, "تعذّر حفظ الملف")
+        }
+    }
+
+    private fun tools() {
+        Ui.pick(this, "أدوات", listOf("تحويل الملفات (PDF وWord وExcel والصور)", "رسم صورة بالوصف (مجاني)", "استوديو الصور (تعديل الصور)",
+            "تحويل الإجابة المنسوخة إلى ملف")) { k ->
+            when (k) {
+                0 -> ConvertActivity.open(this)
+                1 -> draw()
+                2 -> startActivity(Intent(this, ImageActivity::class.java))
+                else -> exportCopied()
+            }
+        }
+    }
+
+    /** Draws a picture from a description (free), then opens it in the photo studio to edit or save. */
+    private fun draw() {
+        Ui.ask(this, "رسم صورة", "صِف الصورة: مثال «قطة ترتدي نظارة شمسية على شاطئ، أسلوب واقعي»", multiLine = true) { prompt ->
+            if (prompt.isBlank()) return@ask
+            bar.isIndeterminate = true
+            bar.visibility = View.VISIBLE
+            Ui.toast(this, "يرسم…")
+            Thread {
+                val path = try {
+                    val img = Imaging.create(prompt, Prefs.get("image_aspect", "1:1"), null, null, Cancel()) { }
+                    val f = File(cacheDir, "draw_${System.currentTimeMillis()}.${if (img.mime.contains("png")) "png" else "jpg"}")
+                    f.writeBytes(img.bytes)
+                    f.path
+                } catch (e: Exception) {
+                    runOnUiThread { Ui.toast(this, if (e is ApiError) Errors.friendly(e) else "تعذّر الرسم") }
+                    null
+                }
+                runOnUiThread {
+                    bar.isIndeterminate = false
+                    bar.visibility = View.GONE
+                    if (path != null) startActivity(Intent(this, ImageActivity::class.java).putExtra("path", path))
+                }
+            }.start()
         }
     }
 

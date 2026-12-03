@@ -128,7 +128,7 @@ object Ui {
         return RippleDrawable(ColorStateList.valueOf(ripple), content, mask)
     }
 
-    fun text(ctx: Context, size: Float, color: Int, bold: Boolean = false): TextView = TextView(ctx).apply {
+    fun text(ctx: Context, size: Float, color: Int, bold: Boolean = false): TextView = LText(ctx).apply {
         textSize = size
         setTextColor(color)
         if (bold) setTypeface(typeface, Typeface.BOLD)
@@ -138,7 +138,7 @@ object Ui {
         ImageButton(ctx).apply {
             setImageResource(icon)
             imageTintList = ColorStateList.valueOf(tint)
-            contentDescription = desc
+            contentDescription = Lang.s(desc)
             background = pressable(ctx, Color.TRANSPARENT, sizeDp / 2)
             val pad = dp(ctx, 9)
             setPadding(pad, pad, pad, pad)
@@ -148,7 +148,7 @@ object Ui {
         }
 
     fun button(ctx: Context, label: String, primary: Boolean, icon: Int? = null, onClick: () -> Unit): TextView =
-        TextView(ctx).apply {
+        LText(ctx).apply {
             text = label
             textSize = 15f
             gravity = Gravity.CENTER
@@ -171,7 +171,7 @@ object Ui {
         }
 
     fun field(ctx: Context, hint: String, multiLine: Boolean = false): EditText = EditText(ctx).apply {
-        this.hint = hint
+        this.hint = Lang.s(hint)
         setHintTextColor(p.sub)
         setTextColor(p.text)
         textSize = 15f
@@ -203,7 +203,7 @@ object Ui {
             indeterminateTintList = ColorStateList.valueOf(p.accent)
         } else ProgressBar(ctx).apply { indeterminateTintList = ColorStateList.valueOf(p.accent) }
 
-    fun chip(ctx: Context, label: String, selected: Boolean, icon: Int? = null, onClick: () -> Unit): TextView = TextView(ctx).apply {
+    fun chip(ctx: Context, label: String, selected: Boolean, icon: Int? = null, onClick: () -> Unit): TextView = LText(ctx).apply {
         text = label
         textSize = 14f
         gravity = Gravity.CENTER
@@ -237,7 +237,7 @@ object Ui {
     const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-    fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, Lang.s(msg), Toast.LENGTH_SHORT).show()
 
     fun copy(ctx: Context, text: String, label: String = "نص") {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -255,7 +255,7 @@ object Ui {
 
     fun shareText(ctx: Context, text: String) {
         val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        ctx.startActivity(Intent.createChooser(i, "مشاركة"))
+        ctx.startActivity(Intent.createChooser(i, Lang.s("مشاركة")))
     }
 
     /** A simple scrollable dialog that shows selectable text. */
@@ -269,20 +269,20 @@ object Ui {
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         }
         val sv = ScrollView(ctx).apply { addView(tv) }
-        AlertDialog.Builder(ctx).setTitle(title).setView(sv)
+        LDialog(ctx).setTitle(title).setView(sv)
             .setPositiveButton("نسخ الكل") { _, _ -> copy(ctx, body) }
             .setNegativeButton("إغلاق", null).show()
     }
 
     fun confirm(ctx: Context, title: String, msg: String, yes: String, onYes: () -> Unit) {
-        AlertDialog.Builder(ctx).setTitle(title).setMessage(msg)
+        LDialog(ctx).setTitle(title).setMessage(msg)
             .setPositiveButton(yes) { _, _ -> onYes() }
             .setNegativeButton("إلغاء", null).show()
     }
 
     /** List picker; [checked] marks the current choice. */
     fun pick(ctx: Context, title: String, items: List<String>, checked: Int = -1, onPick: (Int) -> Unit) {
-        val b = AlertDialog.Builder(ctx).setTitle(title)
+        val b = LDialog(ctx).setTitle(title)
         if (checked >= 0) b.setSingleChoiceItems(items.toTypedArray(), checked) { d, w -> d.dismiss(); onPick(w) }
         else b.setItems(items.toTypedArray()) { _, w -> onPick(w) }
         b.setNegativeButton("إلغاء", null).show()
@@ -295,7 +295,7 @@ object Ui {
             setPadding(dp(ctx, 18), dp(ctx, 6), dp(ctx, 18), 0)
             addView(f, lp(MATCH, WRAP))
         }
-        AlertDialog.Builder(ctx).setTitle(title).setView(box)
+        LDialog(ctx).setTitle(title).setView(box)
             .setPositiveButton("موافق") { _, _ -> onOk(f.text.toString()) }
             .setNegativeButton("إلغاء", null).show()
     }

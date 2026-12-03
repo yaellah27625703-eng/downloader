@@ -8,5 +8,6 @@ class AiApp : Application() {
         Prefs.init(this)
         Media.init(this)
         OnDevice.init(this)
+        Lang.init(this)
     }
 }

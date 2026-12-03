@@ -71,7 +71,7 @@ class ImageActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(p.bg)
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = Lang.dir
         }
         val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL

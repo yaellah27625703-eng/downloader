@@ -78,21 +78,21 @@ class CallActivity : Activity() {
     private fun build() {
         val root = FrameLayout(this).apply {
             setBackgroundColor(0xFF0B0A14.toInt())
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = Lang.dir
         }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(36), dp(20), dp(28))
         }
-        col.addView(TextView(this).apply {
+        col.addView(LText(this).apply {
             text = "Vadila AI"
             setTextColor(Color.WHITE)
             textSize = 24f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
         })
-        stateTv = TextView(this).apply {
+        stateTv = LText(this).apply {
             setTextColor(0xFFB9B4D6.toInt())
             textSize = 15f
             gravity = Gravity.CENTER

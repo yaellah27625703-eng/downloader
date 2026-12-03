@@ -65,6 +65,7 @@ class MainActivity : Activity() {
     private val pending = ArrayList<Att>()
     private var brain = "auto"
     private var searchOn = false
+    private var deepOn = false
     private var imageMode = false
     private var thinkOn = false
     private var running: Cancel? = null
@@ -121,7 +122,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(p.bg)
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = Lang.dir
         }
         // top bar
         val top = LinearLayout(this).apply {
@@ -272,7 +273,7 @@ class MainActivity : Activity() {
     }
 
     private fun needKey(name: String, provider: String, msg: String) {
-        AlertDialog.Builder(this).setTitle(name).setMessage(msg)
+        LDialog(this).setTitle(name).setMessage(msg)
             .setPositiveButton("أضف المفتاح") { _, _ -> openSettings(provider) }
             .setNegativeButton("لاحقًا", null).show()
     }
@@ -299,8 +300,20 @@ class MainActivity : Activity() {
         toolRow.removeAllViews()
         toolRow.addView(Ui.chip(this, "بحث في الويب", searchOn, R.drawable.ic_globe) {
             searchOn = !searchOn
-            if (searchOn) imageMode = false
+            if (searchOn) {
+                imageMode = false
+                deepOn = false
+            }
             rebuildTools()
+        }, Ui.lp(Ui.WRAP, Ui.WRAP).apply { marginEnd = dp(6) })
+        toolRow.addView(Ui.chip(this, "بحث عميق", deepOn, R.drawable.ic_search) {
+            deepOn = !deepOn
+            if (deepOn) {
+                imageMode = false
+                searchOn = false
+            }
+            rebuildTools()
+            if (deepOn) Ui.toast(this, "يبحث من عدة اتجاهات معًا ثم يكتب تقريرًا مفصلًا بالمصادر")
         }, Ui.lp(Ui.WRAP, Ui.WRAP).apply { marginEnd = dp(6) })
         toolRow.addView(Ui.chip(this, "تفكير عميق", thinkOn, R.drawable.ic_sparkle) {
             thinkOn = !thinkOn
@@ -315,9 +328,11 @@ class MainActivity : Activity() {
                 thinkOn = false
             }
             rebuildTools()
-            if (imageMode) input.hint = "صِف الصورة التي تريدها، أو أرفق صورة واكتب التعديل…" else input.hint = "اكتب أو تكلّم…"
+            input.hint = Lang.s(if (imageMode) "صِف الصورة التي تريدها، أو أرفق صورة واكتب التعديل…" else "اكتب أو تكلّم…")
         }, Ui.lp(Ui.WRAP, Ui.WRAP).apply { marginEnd = dp(6) })
         toolRow.addView(Ui.chip(this, "استوديو الصور", false, R.drawable.ic_image) { openStudio(null) },
+            Ui.lp(Ui.WRAP, Ui.WRAP).apply { marginEnd = dp(6) })
+        toolRow.addView(Ui.chip(this, "تحويل الملفات", false, R.drawable.ic_file) { ConvertActivity.open(this) },
             Ui.lp(Ui.WRAP, Ui.WRAP).apply { marginEnd = dp(6) })
         toolRow.addView(Ui.chip(this, "صنع تطبيق", false, R.drawable.ic_code) { appWizard() }, Ui.lp(Ui.WRAP, Ui.WRAP))
         updateSubtitle()
@@ -333,7 +348,7 @@ class MainActivity : Activity() {
             "council" -> "Claude + ChatGPT + Gemini"
             else -> Catalog.pretty(brain.substringAfter(':'))
         }
-        subTv.text = mode + (if (searchOn) " • بحث في الويب" else "") + (if (thinkOn) " • تفكير عميق" else "") + (if (imageMode) " • رسم" else "")
+        subTv.text = mode + (if (searchOn) " • بحث في الويب" else "") + (if (deepOn) " • بحث عميق" else "") + (if (thinkOn) " • تفكير عميق" else "") + (if (imageMode) " • رسم" else "")
     }
 
     private fun updateSendIcon() {
@@ -413,7 +428,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(p.bg)
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = Lang.dir
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -540,10 +555,10 @@ class MainActivity : Activity() {
 
     private fun showSetupHint() {
         if (Catalog.providers.any { it.id != "free" && Prefs.hasKey(it.id) }) return
-        AlertDialog.Builder(this).setTitle("مرحبًا بك في Vadila AI")
+        LDialog(this).setTitle("مرحبًا بك في Vadila AI")
             .setMessage(
                 "التطبيق يعمل فورًا بنموذج مجاني بسيط.\n\n" +
-                    "وبلا أي مفتاح أو إنترنت: نزّل من الإعدادات نموذج Gemma 4 ليعمل داخل هاتفك.\n\n" +
+                    "وبلا أي مفتاح: افتح «مجاني بلا مفتاح» لتستعمل ChatGPT وClaude وGemini من مواقعها الرسمية.\n\n" +
                     "لتشغيل القدرات المتقدمة أضف مفاتيح مجانية (كل مفتاح يأخذ دقيقة):\n" +
                     "• Gemini: الصور والفيديو والصوت والمكالمات.\n" +
                     "• Groq: سرعة عالية وبحث في الويب.\n" +
@@ -784,7 +799,7 @@ class MainActivity : Activity() {
             addView(tv)
             addView(bar, Ui.lp(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(10) })
         }
-        val d = AlertDialog.Builder(this).setTitle("🎙 تسجيل رسالة صوتية").setView(box)
+        val d = LDialog(this).setTitle("🎙 تسجيل رسالة صوتية").setView(box)
             .setPositiveButton("إرسال") { _, _ ->
                 rec.stop()
                 recorder = null
@@ -922,6 +937,7 @@ class MainActivity : Activity() {
 
     private fun respond() {
         val search = searchOn
+        val deep = deepOn && !imageMode
         val image = imageMode
         val req = buildReq(search, image)
         val reply = Msg(role = "assistant")
@@ -972,7 +988,9 @@ class MainActivity : Activity() {
                     val last = req.turns.last()
                     val links = Web.readLinks(last.text, Prefs.hasKey("gemini"), cancel, st)
                     val req2 = if (links.isEmpty()) req else Req(req.turns.dropLast(1) + Turn(last.role, last.text + links, last.atts), req.system, req.search, req.wantImage)
-                    val res = if (choice == "council") Router.runCouncil(req2, cancel, st, onDelta) else {
+                    val res = if (choice == "council") Router.runCouncil(req2, cancel, st, onDelta) else if (deep) {
+                        Agent.deepResearch(Agent.arrange(Router.chainFor(choice), Agent.plan(last.text, false, false, true), choice), req2, cancel, st, onDelta)
+                    } else {
                         val plan = Agent.plan(last.text, search, thinkOn, last.atts.isNotEmpty())
                         if (plan.think) st("سؤال يحتاج تفكيرًا عميقًا — يختار أقوى نموذج متاح…")
                         Agent.run(Agent.arrange(Router.chainFor(choice), plan, choice), req2, plan, cancel, st, onDelta)
@@ -1527,7 +1545,7 @@ object Imaging {
                 errors += "Flux: " + Errors.friendly(e)
             }
         } else {
-            errors += "تعديل الصور بالوصف يحتاج مفتاح Gemini بحساب مدفوع أو مفتاح OpenAI. جرّب أدوات استوديو الصور المجانية (إزالة الخلفية، التحسين، الفلاتر)."
+            errors += "تعديل الصور بالوصف يحتاج مفتاح Gemini بحساب مدفوع أو مفتاح OpenAI. جرّب أدوات استوديو الصور المجانية (إزالة الخلفية، التحسين، الفلاتر)، أو موقع Gemini."
         }
         throw ApiError(Kind.GONE, 0, errors.joinToString("\n"))
     }

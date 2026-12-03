@@ -245,6 +245,59 @@ object Agent {
         }
     }
 
+    private const val DEEP_HELP = """
+
+## بحث عميق
+أمامك نتائج بحث من عدة اتجاهات. اكتب تقريرًا شاملًا دقيقًا منظمًا بعناوين: ملخص قصير في البداية، ثم التفاصيل من كل الجوانب، ثم الخلاصة.
+قارن بين المصادر وبيّن الاختلاف بينها إن وُجد، واذكر الأرقام والتواريخ، وأحِل إلى المصادر بروابطها. لا تخترع ما ليس في النتائج."""
+
+    /**
+     * Deep research: plans several searches, runs them all at the same time (so it stays fast),
+     * then writes one detailed report with its sources.
+     */
+    fun deepResearch(chain: List<Brain>, req: Req, cancel: Cancel, status: (String) -> Unit, onDelta: (Brain, Delta) -> Unit): Router.Result {
+        val last = req.turns.last()
+        val q = last.text.take(1500)
+        if (!OnDevice.online()) return Router.run(chain, req, cancel, status, onDelta)
+        status("يخطط للبحث…")
+        val planText = try {
+            Router.quick(
+                "السؤال: $q\n\nاكتب 5 عبارات بحث قصيرة ومتنوعة تغطي جوانب السؤال المختلفة (بلغة السؤال، ويمكن بالإنجليزية)، كل عبارة في سطر، دون ترقيم ولا شرح.",
+                "أنت مخطط بحث دقيق.", cancel,
+            )
+        } catch (e: ApiError) {
+            if (e.kind == Kind.CANCELLED) throw e
+            ""
+        }
+        val queries = planText.lines().map { it.trim().trimStart('-', '*', '•', ' ').replace(Regex("""^\d+[.)]\s*"""), "").trim('"', '«', '»') }
+            .filter { it.length in 3..200 }.distinct().take(6).ifEmpty { listOf(q.take(200)) }
+        status("يبحث في ${queries.size} اتجاهات معًا…")
+        val found = arrayOfNulls<Pair<String, List<Src>>>(queries.size)
+        val workers = queries.mapIndexed { i, sq ->
+            Thread {
+                found[i] = try {
+                    searchDigest(sq, cancel) {}
+                } catch (e: Exception) {
+                    null
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        for (w in workers) w.join()
+        cancel.check()
+        val sources = ArrayList<Src>()
+        val digest = StringBuilder()
+        for ((i, r) in found.withIndex()) {
+            if (r == null || r.first.isBlank()) continue
+            sources += r.second
+            digest.append("### ").append(queries[i]).append('\n').append(r.first.take(6000)).append("\n\n")
+        }
+        val turns = if (digest.isEmpty()) req.turns else req.turns.dropLast(1) +
+            Turn(last.role, last.text + "\n\n[نتائج بحث عميق من عدة اتجاهات — اعتمد عليها واذكر المصادر]\n" + digest.take(36_000), last.atts)
+        status("يكتب التقرير…")
+        val r = Router.run(chain, Req(turns, req.system + CAREFUL_HELP + DEEP_HELP, false, false, true), cancel, status, onDelta)
+        return Router.Result(r.text, (sources + r.sources).distinctBy { it.url }, r.images, r.brain, r.model, r.opinions)
+    }
+
     /** Looks something up on the web and returns a short digest of facts with links. */
     fun searchDigest(q: String, cancel: Cancel, status: (String) -> Unit): Pair<String, List<Src>> {
         status("يبحث في الويب: ${q.take(60)}…")

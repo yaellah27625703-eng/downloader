@@ -42,7 +42,7 @@ class SettingsActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(p.bg)
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = Lang.dir
         }
         val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -60,6 +60,11 @@ class SettingsActivity : Activity() {
         root.addView(scroll, Ui.lp(Ui.MATCH, 0, 1f))
         setContentView(root)
 
+        section("اللغة / Langue / Language")
+        choice("عربي • Français • English", "lang", "ar", linkedMapOf("ar" to "عربي", "fr" to "Français", "en" to "English")) {
+            Lang.init(this)
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        }
         smartSection()
 
         section("المفاتيح")
@@ -112,7 +117,7 @@ class SettingsActivity : Activity() {
             "Vadila AI — الإصدار ${packageManager.getPackageInfo(packageName, 0).versionName}\n" +
                 "مفتوح المصدر: الكود كاملًا في مستودعك على GitHub.\n\n" +
                 "بصراحة: الخدمات السحابية المجانية لها حصص يومية، والتطبيق يطيل العمل بالتنقل بينها. " +
-                "أما نموذج «بلا إنترنت» فيعمل داخل هاتفك بلا حدود ولا مفتاح، لكنه أضعف من النماذج السحابية الكبيرة. " +
+                "وبلا أي مفتاح تستعمل ChatGPT وClaude وGemini من مواقعها الرسمية داخل التطبيق، بحدّها اليومي المجاني. " +
                 "ومفاتيح Claude وOpenAI تُدفع حسب الاستعمال ولا تعمل باشتراك claude.ai أو ChatGPT Plus. " +
                 "تُحفظ المفاتيح داخل هاتفك فقط وتُرسل مباشرة إلى كل خدمة.",
         )

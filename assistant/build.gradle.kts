@@ -12,8 +12,8 @@ android {
         applicationId = "com.vadila.ai"
         minSdk = 29
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
