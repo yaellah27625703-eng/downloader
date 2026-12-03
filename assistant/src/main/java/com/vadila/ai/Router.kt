@@ -86,8 +86,8 @@ object Router {
             brainsOf("openrouter", 3) + brainsOf("custom", 1) + brainsOf("pollinations", 2) + brainsOf("free", 1)).distinctBy { it.id }
     }
 
-    /** Models usable without internet: your own server on the home network, then the one inside the phone. */
-    fun offlineChain(): List<Brain> = brainsOf("custom", 1) + brainsOf("device", 3)
+    /** Models usable without internet: only your own server on the home network. */
+    fun offlineChain(): List<Brain> = brainsOf("custom", 1)
 
     fun autoChain(): List<Brain> {
         if (!OnDevice.online()) return offlineChain()
@@ -96,7 +96,6 @@ object Router {
         val gRest = g.filter { it !in gTop }
         val list = ArrayList<Brain>()
         if (Prefs.bool("custom_first")) list += brainsOf("custom", 1)
-        if (Prefs.bool("device_first")) list += brainsOf("device", 1)
         list += brainsOf("anthropic", 2)
         list += brainsOf("openai", 2)
         list += gTop.take(1)
@@ -114,7 +113,6 @@ object Router {
         list += brainsOf("cerebras", 2).drop(1)
         list += brainsOf("custom", 1)
         list += brainsOf("pollinations", 2)
-        list += brainsOf("device", 3)
         list += brainsOf("free", 2)
         return list.distinctBy { it.id }
     }
@@ -130,7 +128,6 @@ object Router {
     /** brain choice from the chips: auto | claude | gpt | gemini | council | <providerId:model> */
     fun chainFor(choice: String): List<Brain> = when (choice) {
         "auto", "council", "" -> autoChain()
-        "device" -> brainsOf("device", 3).ifEmpty { autoChain() }
         "claude", "gpt", "gemini" -> familyChain(choice)
         else -> {
             val pid = choice.substringBefore(':')
@@ -209,64 +206,133 @@ object Router {
         }
         // models must see a user message first
         while (kept.isNotEmpty() && kept.first().role != "user") kept.removeAt(0)
-        return Req(kept + lastTurn, req.system, req.search, req.wantImage, req.think)
+        return Req(kept + lastTurn, req.system, req.search, req.wantImage, req.think, req.deep)
     }
 
     // ---- running --------------------------------------------------------------------------------
-    /** Tries each brain of [chain] until one answers. */
+    private class Attempt(val b: Brain, val retry: Boolean, val cancel: Cancel) {
+        lateinit var out: Out
+        @Volatile
+        var error: ApiError? = null
+    }
+
+    /**
+     * How long the first model may stay silent before a second one is started alongside it (0 = never):
+     * whichever starts writing first answers, the other is stopped. Big files are not sent twice.
+     */
+    private fun raceAfterMs(req: Req): Long {
+        if (req.deep || !Prefs.bool("race", true)) return 0
+        val bytes = req.turns.lastOrNull()?.atts?.sumOf { it.size } ?: 0L
+        if (bytes > 2L * 1024 * 1024) return 0
+        return if (req.think || req.search) 12_000 else 5_000
+    }
+
+    /**
+     * Answers with the brains of [chain], best first. A model that fails hands over at once; a model that is slow to
+     * start gets a second one racing it, so a busy or stuck server never keeps the person waiting.
+     */
     fun run(chain0: List<Brain>, req: Req, cancel: Cancel, status: (String) -> Unit, onDelta: (Brain, Delta) -> Unit): Result {
         val chain = sortForInput(chain0, req)
         if (chain.isEmpty()) {
-            if (!OnDevice.online()) throw ApiError(Kind.NETWORK, 0, "لا يوجد اتصال بالإنترنت. نزّل نموذج «بلا إنترنت» من الإعدادات ليعمل التطبيق دون اتصال.")
+            if (!OnDevice.online()) throw ApiError(Kind.NETWORK, 0, "لا يوجد اتصال بالإنترنت.")
             throw ApiError(Kind.GONE, 0, "لا يوجد نموذج متاح — أضف مفتاحًا في الإعدادات.")
         }
         val coolKey = { b: Brain -> if (req.search) "search:" + b.id else b.id }
         var candidates = chain.filter { !cooling(it.id) && !cooling(coolKey(it)) }
         if (candidates.isEmpty()) candidates = chain.sortedBy { maxOf(coolUntil(it.id), coolUntil(coolKey(it))) }.take(2)
+        val queue = ArrayDeque<Pair<Brain, Boolean>>()
+        for (c in candidates) queue.addLast(c to false)
+        val raceMs = raceAfterMs(req)
+        val winner = java.util.concurrent.atomic.AtomicReference<Attempt?>(null)
+        val live = java.util.concurrent.CopyOnWriteArrayList<Attempt>()
+        val finished = java.util.concurrent.LinkedBlockingQueue<Attempt>()
+        val lock = Any()
         var lastErr: ApiError? = null
         val failed = ArrayList<String>()
-        for ((i, b) in candidates.withIndex()) {
-            cancel.check()
-            status(if (i == 0) "${b.label} يكتب…" else "${failed.lastOrNull() ?: ""} — يتحوّل إلى ${b.label}…")
-            var retried = false
-            while (true) {
-                val out = Out { d ->
+        var launched = 0
+        var lastLaunch = 0L
+
+        fun launch(): Boolean {
+            val (b, retry) = queue.removeFirstOrNull() ?: return false
+            val a = Attempt(b, retry, cancel.child())
+            a.out = Out { d ->
+                // only the first model that starts writing reaches the screen; the others are stopped
+                if ((d.text.isNotEmpty() || d.images.isNotEmpty()) && winner.compareAndSet(null, a)) {
+                    for (o in live) if (o !== a) o.cancel.stop()
+                }
+                val w = winner.get()
+                if (w == null || w === a) synchronized(lock) {
                     d.status?.let { status("${b.label}: $it") }
                     onDelta(b, d)
-                }
+                } else a.cancel.stop()
+            }
+            status(when {
+                retry -> "${b.label}: يعيد المحاولة…"
+                launched == 0 -> "${b.label} يكتب…"
+                live.isNotEmpty() -> "${live.first().b.label} بطيء — يجرّب ${b.label} معه…"
+                else -> "${failed.lastOrNull() ?: ""} — يتحوّل إلى ${b.label}…"
+            })
+            launched++
+            lastLaunch = System.currentTimeMillis()
+            live.add(a)
+            Thread {
                 try {
-                    prepare(b, req, cancel, status)
-                    Api.chat(b, trim(req, b.budget), out, cancel)
-                    if (out.empty) throw ApiError(Kind.SERVER, 0, "رد فارغ")
-                    return Result(out.text.toString(), out.sources.values.toList(), out.images, b, out.model.ifBlank { b.model })
+                    prepare(b, req, a.cancel, status)
+                    Api.chat(b, trim(req, b.budget), a.out, a.cancel)
+                    if (a.out.empty) throw ApiError(Kind.SERVER, 0, "رد فارغ")
                 } catch (e: ApiError) {
-                    if (e.kind == Kind.CANCELLED) throw e
-                    if (!out.empty) {
-                        return Result(out.text.toString() + "\n\n_(انقطع الرد: ${Errors.friendly(e)})_", out.sources.values.toList(), out.images, b, b.model)
-                    }
-                    // a busy server, an empty reply or a dropped connection usually works on a second try
-                    if (!retried && (e.kind == Kind.SERVER || e.kind == Kind.NETWORK) && OnDevice.online()) {
-                        retried = true
-                        status("${b.label}: ${why(e)} — يعيد المحاولة…")
-                        Thread.sleep(700)
-                        cancel.check()
-                        continue
-                    }
+                    a.error = e
+                } catch (e: Throwable) {
+                    a.error = ApiError(Kind.SERVER, 0, e.message ?: e.toString())
+                }
+                finished.put(a)
+            }.apply { isDaemon = true }.start()
+            return true
+        }
+
+        if (!launch()) throw ApiError(Kind.GONE, 0, "لا يوجد نموذج متاح")
+        while (true) {
+            if (cancel.stopped) {
+                for (o in live) o.cancel.stop()
+                throw ApiError(Kind.CANCELLED, 0, "أُوقف")
+            }
+            val racing = winner.get() == null && raceMs > 0 && live.size < 2 && queue.isNotEmpty()
+            val a = finished.poll(if (racing) (lastLaunch + raceMs - System.currentTimeMillis()).coerceIn(50, raceMs) else 400,
+                java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (a == null) {
+                if (racing && System.currentTimeMillis() - lastLaunch >= raceMs) launch()
+                continue
+            }
+            live.remove(a)
+            val e = a.error
+            if (winner.get() === a) {
+                if (e == null) return Result(a.out.text.toString(), a.out.sources.values.toList(), a.out.images, a.b, a.out.model.ifBlank { a.b.model })
+                if (e.kind == Kind.CANCELLED) throw e
+                return Result(a.out.text.toString() + "\n\n_(انقطع الرد: ${Errors.friendly(e)})_", a.out.sources.values.toList(), a.out.images, a.b, a.b.model)
+            }
+            if (e != null && e.kind != Kind.CANCELLED) {
+                // a busy server, an empty reply or a dropped connection usually works on a second try
+                if (!a.retry && (e.kind == Kind.SERVER || e.kind == Kind.NETWORK) && OnDevice.online()) {
+                    queue.addFirst(a.b to true)
+                } else {
                     lastErr = e
                     if (req.search && (e.kind == Kind.BAD || e.kind == Kind.QUOTA || e.kind == Kind.GONE)) {
-                        coolDown(coolKey(b), ApiError(Kind.QUOTA, e.http, e.message ?: "", if (e.waitMs > 0) e.waitMs else 86_400_000L))
-                    } else coolDown(b.id, e)
+                        coolDown(coolKey(a.b), ApiError(Kind.QUOTA, e.http, e.message ?: "", if (e.waitMs > 0) e.waitMs else 86_400_000L))
+                    } else coolDown(a.b.id, e)
                     failed.add(when (e.kind) {
-                        Kind.QUOTA -> "انتهت حصة ${b.label}"
-                        Kind.RATE -> "${b.label} مزدحم"
-                        Kind.AUTH -> "مفتاح ${b.p.name} غير صالح"
-                        else -> "تعذّر ${b.label} (${why(e)})"
+                        Kind.QUOTA -> "انتهت حصة ${a.b.label}"
+                        Kind.RATE -> "${a.b.label} مزدحم"
+                        Kind.AUTH -> "مفتاح ${a.b.p.name} غير صالح"
+                        else -> "تعذّر ${a.b.label} (${why(e)})"
                     })
-                    break
                 }
             }
+            if (winner.get() == null && live.isEmpty()) {
+                if (cancel.stopped) throw ApiError(Kind.CANCELLED, 0, "أُوقف")
+                if (queue.firstOrNull()?.second == true) Thread.sleep(400)
+                if (!launch()) throw lastErr ?: ApiError(Kind.GONE, 0, "لا يوجد نموذج متاح")
+            }
         }
-        throw lastErr ?: ApiError(Kind.GONE, 0, "لا يوجد نموذج متاح")
     }
 
     /** A few words saying why a model failed, shown in the status line. */

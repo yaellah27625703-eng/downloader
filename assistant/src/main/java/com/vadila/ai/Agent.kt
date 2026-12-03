@@ -146,7 +146,7 @@ object Agent {
             (if (Memory.on()) MEMORY_HELP else "") +
             (if (Prefs.bool("suggestions", true)) SUGGEST_HELP else "") +
             (if (plan.think) THINK_HELP else "") +
-            (if (WordDoc.wanted(req.turns.lastOrNull()?.text ?: "")) WordDoc.HELP else "")
+            (req.turns.lastOrNull()?.let { t -> Export.wanted(t.text, t.atts) }?.let { Export.help(it) } ?: "")
         val system = req.system + CAREFUL_HELP + (if (tools) (if (online) TOOLS_HELP else CALC_ONLY_HELP) else "") + extras
         val webSystem = req.system + CAREFUL_HELP + WEB_HELP + extras
         // 1. questions about current events: a model with its own web search answers in one go (fast);

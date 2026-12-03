@@ -61,12 +61,10 @@ class SettingsActivity : Activity() {
         setContentView(root)
 
         smartSection()
-        deviceSection()
 
         section("المفاتيح")
         note("كل خدمة تحتاج مفتاحًا (API key) خاصًا بها. ابدأ بالمجانية: Gemini ثم Groq ثم GitHub. عندما تنتهي حصة خدمة ينتقل التطبيق تلقائيًا إلى التالية، فلا يتوقف عن العمل.")
         val order = listOf("gemini", "groq", "github", "mistral", "openrouter", "cerebras", "pollinations", "anthropic", "openai", "deepseek", "xai", "custom", "free")
-        // (the offline models have their own section above)
         for (id in order) Catalog.byId(id)?.let { providerCard(it) }
 
         section("الصوت والمكالمات")
@@ -126,8 +124,14 @@ class SettingsActivity : Activity() {
     // ---- intelligence -----------------------------------------------------------------------------
     private fun smartSection() {
         val p = Ui.p
+        section("بلا مفتاح")
+        note("Duck.ai وChatGPT وClaude وGemini من مواقعها الرسمية داخل التطبيق: مجانًا ودون أي مفتاح، ولكل موقع حدّه اليومي المجاني.")
+        toggle("افتح المواقع المجانية عند تشغيل التطبيق", "start_web", true)
+        content.addView(Ui.button(this, "افتح المواقع المجانية الآن", false, R.drawable.ic_globe) { WebActivity.open(this) },
+            Ui.lp(Ui.MATCH, Ui.WRAP).apply { bottomMargin = dp(6) })
         section("الذكاء")
         toggle("يبحث في الويب ويقرأ الروابط ويحسب بنفسه عند الحاجة", "auto_tools", true)
+        toggle("السرعة: إن تأخر نموذج في البدء شغّل نموذجًا ثانيًا معه وخذ الأسرع", "race", true)
         toggle("تفكير عميق تلقائي للأسئلة الصعبة (رياضيات، برمجة، تحليل)", "smart_think", true)
         toggle("يعطي الأسئلة الصعبة لأقوى نموذج عندك (مع المفاتيح المدفوعة قد يكلّف أكثر)", "smart_max", true)
         toggle("اقتراح أسئلة متابعة بعد كل إجابة", "suggestions", true)
@@ -181,180 +185,6 @@ class SettingsActivity : Activity() {
     override fun onPause() {
         super.onPause()
         ui.removeCallbacks(ticker)
-    }
-
-    private fun deviceSection() {
-        val p = Ui.p
-        section("بلا إنترنت — داخل الهاتف")
-        val head = Ui.card(this)
-        cards["device"] = head
-        head.addView(Ui.text(this, 13.5f, p.text).apply {
-            text = "نموذج مفتوح المصدر من Google (Gemma 4، رخصة Apache-2.0) يعمل داخل هاتفك: بلا إنترنت، بلا مفتاح، بلا حساب، وبلا حدود. " +
-                "يُنزَّل مرة واحدة، ثم يعمل حتى في وضع الطيران. أضعف من Claude وGemini السحابيين، لكنه يفهم الصور والصوت."
-        })
-        head.addView(Ui.text(this, 12.5f, p.sub).apply {
-            text = "ذاكرة هاتفك: %.1f غيغابايت • المساحة الفارغة: %.1f غيغابايت".format(OnDevice.ramGb(), OnDevice.freeBytes() / 1e9)
-            setPadding(0, dp(6), 0, 0)
-        })
-        content.addView(head, Ui.lp(Ui.MATCH, Ui.WRAP).apply { bottomMargin = dp(8) })
-        for (m in OnDevice.MODELS) deviceCard(m)
-        toggle("استعمله أولًا حتى مع وجود الإنترنت (خصوصية تامة)", "device_first", false)
-        content.addView(Ui.button(this, "عندي ملف النموذج (.litertlm): استيراده", false, R.drawable.ic_file) {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 41)
-        }, Ui.lp(Ui.MATCH, Ui.WRAP).apply { bottomMargin = dp(6) })
-        note("مفيد إذا كان الإنترنت ضعيفًا: نزّل الملف على الحاسوب من صفحة النموذج في Hugging Face، ثم انقله إلى الهاتف واستورده.")
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 41 || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        val name = Media.nameOf(this, uri)
-        val size = try {
-            contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
-        } catch (e: Exception) {
-            -1L
-        }
-        val byName = OnDevice.MODELS.firstOrNull { it.file.equals(name, ignoreCase = true) }
-        val bySize = OnDevice.MODELS.firstOrNull { size > 0 && Math.abs(size - it.bytes) < it.bytes * 0.06 }
-        val guess = byName ?: bySize
-        if (!name.endsWith(".litertlm", ignoreCase = true)) {
-            Ui.toast(this, "اختر ملفًا بامتداد .litertlm")
-            return
-        }
-        if (guess != null) importModel(uri, guess, size)
-        else Ui.pick(this, "أي نموذج هذا؟", OnDevice.MODELS.map { it.name }) { k -> importModel(uri, OnDevice.MODELS[k], size) }
-    }
-
-    private fun importModel(uri: android.net.Uri, m: OnDevice.Model, size: Long) {
-        val bar = Ui.progress(this)
-        val tv = Ui.text(this, 14f, Ui.p.text).apply { text = "ينسخ ${m.name}…" }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(14), dp(22), dp(6))
-            addView(tv)
-            addView(bar, Ui.lp(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(10) })
-        }
-        val d = android.app.AlertDialog.Builder(this).setTitle("استيراد النموذج").setView(box).setCancelable(false).show()
-        exec.execute {
-            val part = File(OnDevice.dir, m.file + ".part")
-            val target = OnDevice.file(m)
-            val ok = try {
-                if (OnDevice.freeBytes() < size + 100_000_000L) throw java.io.IOException("المساحة غير كافية")
-                contentResolver.openInputStream(uri)!!.use { input ->
-                    java.io.FileOutputStream(part).use { out ->
-                        val buf = ByteArray(1 shl 20)
-                        var done = 0L
-                        var last = 0L
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            done += n
-                            val now = System.currentTimeMillis()
-                            if (now - last > 300 && size > 0) {
-                                last = now
-                                val pct = (done * 1000 / size).toInt()
-                                ui.post { bar.progress = pct; tv.text = "ينسخ ${m.name}… %.1f%%".format(pct / 10.0) }
-                            }
-                        }
-                    }
-                }
-                if (part.length() < 1_000_000) throw java.io.IOException("الملف صغير جدًا")
-                target.delete()
-                part.renameTo(target)
-                if (Prefs.get("model_device").isBlank()) Prefs.set("model_device", m.id)
-                null
-            } catch (e: Exception) {
-                part.delete()
-                e.message ?: e.toString()
-            }
-            ui.post {
-                d.dismiss()
-                Ui.toast(this, if (ok == null) "✓ استُورد ${m.name} — يعمل الآن بلا إنترنت" else "تعذّر الاستيراد: $ok")
-            }
-        }
-    }
-
-    private fun deviceCard(m: OnDevice.Model) {
-        val p = Ui.p
-        val card = Ui.card(this)
-        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        title.addView(Ui.text(this, 15.5f, p.text, true).apply { text = m.name + "  —  %.1f غ.ب".format(m.bytes / 1e9) }, Ui.lp(0, Ui.WRAP, 1f))
-        if (m.id == "gemma-4-e2b") title.addView(Ui.text(this, 11.5f, p.success, true).apply {
-            text = "موصى به"
-            background = Ui.rounded(this@SettingsActivity, p.field, 8)
-            setPadding(dp(8), dp(2), dp(8), dp(2))
-        })
-        card.addView(title)
-        val ram = OnDevice.ramGb()
-        card.addView(Ui.text(this, 12.5f, if (ram + 0.5 < m.ramGb) p.danger else p.sub).apply {
-            text = m.note + " • يحتاج ذاكرة ${m.ramGb} غيغابايت أو أكثر" + if (ram + 0.5 < m.ramGb) " (ذاكرة هاتفك أقل، قد لا يعمل)" else ""
-            setPadding(0, dp(3), 0, dp(6))
-        })
-        val status = Ui.text(this, 13f, p.sub)
-        val bar = Ui.progress(this).apply { visibility = View.GONE }
-        val btns = LinearLayout(this)
-        card.addView(status)
-        card.addView(bar, Ui.lp(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(4) })
-        card.addView(btns, Ui.lp(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(6) })
-        var lastState = ""
-        fun refresh() {
-            val downloading = ModelService.running && ModelService.modelId == m.id
-            val state = when {
-                downloading -> "dl"
-                OnDevice.installed(m) -> if (OnDevice.preferred()?.id == m.id) "active" else "installed"
-                File(OnDevice.dir, m.file + ".part").exists() -> "partial"
-                else -> "none"
-            }
-            if (downloading) {
-                val pct = if (ModelService.total > 0) (ModelService.done * 1000 / ModelService.total).toInt() else 0
-                bar.progress = pct
-                status.text = "يُنزَّل… %.1f%% (%.2f من %.2f غ.ب)".format(pct / 10.0, ModelService.done / 1e9, ModelService.total / 1e9)
-            }
-            if (state == lastState) return
-            lastState = state
-            bar.visibility = if (downloading) View.VISIBLE else View.GONE
-            btns.removeAllViews()
-            when (state) {
-                "dl" -> btns.addView(Ui.button(this, "إيقاف التنزيل مؤقتًا", false, R.drawable.ic_stop) { ModelService.cancel() }, Ui.lp(Ui.MATCH, Ui.WRAP))
-                "active", "installed" -> {
-                    status.text = if (state == "active") "✓ مثبّت ومستعمل" else "✓ مثبّت"
-                    status.setTextColor(p.success)
-                    if (state == "installed") btns.addView(Ui.button(this, "استعماله", true, R.drawable.ic_check) {
-                        Prefs.set("model_device", m.id)
-                        OnDevice.release()
-                        lastState = ""
-                    }, Ui.lp(0, Ui.WRAP, 1f).apply { marginEnd = dp(6) })
-                    btns.addView(Ui.button(this, "حذف", false, R.drawable.ic_delete) {
-                        Ui.confirm(this, "حذف ${m.name}", "سيُحذف النموذج من الهاتف ويُحرَّر %.1f غيغابايت.".format(m.bytes / 1e9), "حذف") {
-                            OnDevice.delete(m)
-                            lastState = ""
-                        }
-                    }, Ui.lp(0, Ui.WRAP, 1f))
-                }
-                else -> {
-                    status.text = ModelService.error?.takeIf { ModelService.modelId == m.id }?.let { "✗ $it" }
-                        ?: if (state == "partial") "نُزِّل جزء منه — اضغط للمتابعة" else "غير مثبّت"
-                    status.setTextColor(if (ModelService.error != null && ModelService.modelId == m.id) p.danger else p.sub)
-                    btns.addView(Ui.button(this, if (state == "partial") "متابعة التنزيل" else "تنزيل (%.1f غ.ب)".format(m.bytes / 1e9), true, R.drawable.ic_download) {
-                        if (ModelService.running) return@button Ui.toast(this, "ينتظر انتهاء التنزيل الحالي")
-                        if (OnDevice.freeBytes() < m.bytes + 300_000_000L) return@button Ui.toast(this, "المساحة الفارغة غير كافية")
-                        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
-                        }
-                        if (Prefs.get("model_device").isBlank() || !OnDevice.installed(OnDevice.byId(Prefs.get("model_device")) ?: m)) Prefs.set("model_device", m.id)
-                        ModelService.start(this, m.id)
-                        Ui.toast(this, "بدأ التنزيل في الخلفية؛ يمكنك متابعة استعمال التطبيق")
-                        lastState = ""
-                    }, Ui.lp(Ui.MATCH, Ui.WRAP))
-                }
-            }
-        }
-        refresh()
-        refreshers.add { refresh() }
-        content.addView(card, Ui.lp(Ui.MATCH, Ui.WRAP).apply { bottomMargin = dp(8) })
     }
 
     // ---- building blocks -------------------------------------------------------------------------

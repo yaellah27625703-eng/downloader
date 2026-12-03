@@ -12,8 +12,8 @@ android {
         applicationId = "com.vadila.ai"
         minSdk = 29
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 8
+        versionName = "1.7"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -57,8 +57,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // free on-device background removal (Google ML Kit)
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
-    // offline AI inside the phone (Gemma 4 via Google's LiteRT-LM)
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
 }
 
 kotlin {

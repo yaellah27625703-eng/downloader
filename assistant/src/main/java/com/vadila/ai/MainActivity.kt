@@ -93,6 +93,8 @@ class MainActivity : Activity() {
         val c = if (last.isNotBlank()) store.load(last) else null
         if (c != null && c.msgs.isNotEmpty()) openChat(c) else newChat()
         handleShare(intent)
+        // free sites with no key first (can be turned off in the settings)
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && Prefs.bool("start_web", true)) WebActivity.open(this)
         if (!Prefs.bool("welcomed")) {
             Prefs.setBool("welcomed", true)
             ui.postDelayed({ showSetupHint() }, 400)
@@ -233,12 +235,12 @@ class MainActivity : Activity() {
     private fun rebuildBrains() {
         brainRow.removeAllViews()
         val items = listOf(
+            Triple("web", "مجاني بلا مفتاح", R.drawable.ic_globe),
             Triple("auto", "تلقائي", R.drawable.ic_sparkle),
             Triple("claude", "Claude", null),
             Triple("gpt", "ChatGPT", null),
             Triple("gemini", "Gemini", null),
             Triple("council", "مجلس الثلاثة", R.drawable.ic_check),
-            Triple("device", "بلا إنترنت", R.drawable.ic_phone),
         )
         for ((id, label, icon) in items) {
             val chip = Ui.chip(this, label, brain == id, icon) { selectBrain(id) }
@@ -251,19 +253,13 @@ class MainActivity : Activity() {
     }
 
     private fun selectBrain(id: String) {
+        if (id == "web") return WebActivity.open(this)
         if (id == "claude" && Router.familyChain("claude").isEmpty()) {
             needKey("Claude", "anthropic", "Claude يحتاج مفتاح API من Anthropic (مدفوع حسب الاستعمال، ومنفصل عن اشتراك claude.ai).")
             return
         }
         if (id == "gpt" && Router.familyChain("gpt").isEmpty()) {
             needKey("ChatGPT", "github", "للوصول إلى نماذج ChatGPT مجانًا أضف رمز GitHub (مجاني)، أو مفتاح OpenAI المدفوع.")
-            return
-        }
-        if (id == "device" && !Prefs.hasKey("device")) {
-            AlertDialog.Builder(this).setTitle("بلا إنترنت")
-                .setMessage("نزّل أولًا نموذج Gemma 4 (نحو 2.6 غيغابايت مرة واحدة). بعدها يعمل التطبيق داخل هاتفك دون إنترنت ودون مفتاح أو حساب.")
-                .setPositiveButton("تنزيل النموذج") { _, _ -> openSettings("device") }
-                .setNegativeButton("لاحقًا", null).show()
             return
         }
         if (id == "gemini" && Router.familyChain("gemini").isEmpty()) {
@@ -335,7 +331,6 @@ class MainActivity : Activity() {
             "gpt" -> "ChatGPT"
             "gemini" -> "Gemini"
             "council" -> "Claude + ChatGPT + Gemini"
-            "device" -> "داخل الهاتف — بلا إنترنت"
             else -> Catalog.pretty(brain.substringAfter(':'))
         }
         subTv.text = mode + (if (searchOn) " • بحث في الويب" else "") + (if (thinkOn) " • تفكير عميق" else "") + (if (imageMode) " • رسم" else "")
@@ -532,7 +527,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(4), 0, dp(10))
             })
             card.addView(Ui.button(this, "إعداد المفاتيح المجانية", true, R.drawable.ic_key) { openSettings(null) }, Ui.lp(Ui.MATCH, Ui.WRAP))
-            card.addView(Ui.button(this, "أو: تنزيل نموذج يعمل بلا إنترنت ولا مفتاح", false, R.drawable.ic_phone) { openSettings("device") },
+            card.addView(Ui.button(this, "أو: ChatGPT وClaude مجانًا بلا مفتاح (المواقع)", false, R.drawable.ic_globe) { WebActivity.open(this) },
                 Ui.lp(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(8) })
             box.addView(card, Ui.lp(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(14) })
         }
@@ -919,7 +914,7 @@ class MainActivity : Activity() {
                 "لتحليل الصور أضف مفتاح Gemini المجاني من الإعدادات (أو مفتاح Claude أو OpenAI أو رمز GitHub)."
             atts.any { it.isVideo } && !Prefs.hasKey("gemini") && !vision ->
                 "لتحليل الفيديو أضف مفتاح Gemini المجاني من الإعدادات."
-            atts.any { it.isAudio } && !Prefs.hasKey("gemini") && !Prefs.hasKey("groq") && OnDevice.installedModels().none { it.multimodal } ->
+            atts.any { it.isAudio } && !Prefs.hasKey("gemini") && !Prefs.hasKey("groq") ->
                 "لفهم الرسائل والملفات الصوتية أضف مفتاح Gemini أو Groq (كلاهما مجاني) من الإعدادات."
             else -> null
         }
@@ -998,7 +993,7 @@ class MainActivity : Activity() {
                         reply.model = (res.brain?.label ?: "") + if (res.brain != null) " · " + res.brain.p.name.substringBefore(" (") else ""
                         if (choice == "council") reply.model = "مجلس الثلاثة · " + reply.model
                         finishReply(reply, h)
-                        if (WordDoc.wanted(last.text) && reply.text.isNotBlank()) exportWord(reply)
+                        if (reply.text.isNotBlank()) Export.wanted(last.text, last.atts)?.let { Export.saveAndOpen(this, it, reply.text) }
                     }
                 }
             } catch (e: Exception) {
@@ -1355,7 +1350,7 @@ class MainActivity : Activity() {
         items += "تحديد جزء من النص"
         items += "مشاركة"
         if (m.role == "assistant") items += "قراءة بصوت"
-        if (m.role == "assistant") items += "تنزيل كملف Word"
+        if (m.role == "assistant") items += "تنزيل كملف (Word / PDF / Excel)"
         if (m.role == "user") items += "تعديل وإعادة الإرسال"
         if (m.role == "assistant") items += "تحقّق من صحة الإجابة بنموذج آخر"
         if (m.role == "assistant") items += "إعادة التوليد بنموذج آخر"
@@ -1366,7 +1361,7 @@ class MainActivity : Activity() {
                 "تحديد جزء من النص" -> Ui.showText(this, "النص", m.text)
                 "مشاركة" -> Ui.shareText(this, m.text)
                 "قراءة بصوت" -> Speaker.speak(this, m.id, m.text)
-                "تنزيل كملف Word" -> exportWord(m)
+                "تنزيل كملف (Word / PDF / Excel)" -> Ui.pick(this, "حفظ الإجابة كملف", Export.LABELS) { k -> Export.saveAndOpen(this, Export.KINDS[k], m.text) }
                 "تعديل وإعادة الإرسال" -> editUser(m)
                 "تحقّق من صحة الإجابة بنموذج آخر" -> verify(m)
                 "إعادة التوليد بنموذج آخر" -> {
@@ -1421,25 +1416,6 @@ class MainActivity : Activity() {
         tmp.writeText(code)
         val uri = Media.saveToDownloads(this, tmp, "text/plain", name)
         Ui.toast(this, if (uri != null) "حُفظ في التنزيلات/Vadila AI/$name" else "تعذّر الحفظ")
-    }
-
-    /** Saves an answer as a Word file in Downloads/Vadila AI, then opens it (or offers to share it). */
-    private fun exportWord(m: Msg) {
-        val name = "VadilaAI_${System.currentTimeMillis()}.docx"
-        val tmp = File(cacheDir, name)
-        try {
-            WordDoc.write(m.text, tmp)
-        } catch (e: Exception) {
-            return Ui.toast(this, "تعذّر إنشاء ملف Word")
-        }
-        val uri = Media.saveToDownloads(this, tmp, WordDoc.MIME, name) ?: return Ui.toast(this, "تعذّر الحفظ")
-        Ui.toast(this, "حُفظ ملف Word في التنزيلات/Vadila AI/$name")
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, WordDoc.MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        } catch (e: Exception) {
-            val i = Intent(Intent.ACTION_SEND).setType(WordDoc.MIME).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(i, "مشاركة ملف Word"))
-        }
     }
 
     private fun sendFixRequest(prompt: String) {
