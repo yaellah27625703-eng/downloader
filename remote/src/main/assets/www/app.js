@@ -245,7 +245,7 @@
       var key = nm.toLowerCase();
       if (!map[key]) { map[key] = { name: nm, files: [], conv: [], n: 0, auto: true }; out.push(map[key]); }
     });
-    if (c.k === 'tv') out.forEach(function (b) { b.scanOffer = true; });
+    if (c.k === 'tv') out.forEach(function (b) { if (!b.files.length && RECEIVERS.indexOf(b.name.toUpperCase()) >= 0) b.auto = true; });  /* their stored remotes are for receivers */
     out.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
     return out;
   }
@@ -1857,6 +1857,43 @@
       box.appendChild(h('button', { 'class': 'btn pri mt', style: 'width:100%', html: ic('save') + 'حفظ وفتح الريموت', onclick: function () { saveFound(e, name.value.trim() || a.ar, brand); } }));
       box.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', html: ic('swap') + 'ليس هذا، تابع البحث', onclick: function () { if (A && A.listen && isAc) try { A.listen(true); } catch (x) {} resume(); } }));
     }
+    /* precision step: several stored models share the code that worked; tell them apart with other buttons */
+    var VKEYS = [['mute', 'كتم الصوت'], ['ch_up', 'القناة التالية'], ['menu', 'القائمة'], ['input', 'المصدر'], ['home', 'الرئيسية'], ['vol_dn', 'خفض الصوت'],
+      ['ok', 'موافق'], ['ch_dn', 'القناة السابقة'], ['back', 'رجوع'], ['info', 'معلومات'], ['up', 'السهم أعلى'], ['d1', 'الرقم 1']];
+    function verifyModels(pool, done) {
+      var asked = {}, rounds = 0;
+      function codeOf(p, k) { for (var i = 0; i < p.bs.length; i++) if (canon(p.bs[i][0]) === k) return p.bs[i][1]; return null; }
+      function next() {
+        if (rounds >= 5 || pool.length < 2) { done(pool); return; }
+        var pick = null;
+        VKEYS.forEach(function (kv) {
+          if (asked[kv[0]]) return;
+          var groups = {}, n = 0, cov = 0;
+          pool.forEach(function (p) { var c = codeOf(p, kv[0]); if (!c) return; cov++; if (!groups[c]) { groups[c] = []; n++; } groups[c].push(p); });
+          if (n > 1 && (!pick || n > pick.n || (n === pick.n && cov > pick.cov))) pick = { k: kv, groups: groups, n: n, cov: cov };
+        });
+        if (!pick) { done(pool); return; }
+        asked[pick.k[0]] = 1; rounds++;
+        var codes = Object.keys(pick.groups).sort(function (x, y) { return pick.groups[y].length - pick.groups[x].length; });
+        (function ask(i) {
+          if (i >= codes.length) { next(); return; }       /* nothing answered: this key tells us nothing */
+          var code = codes[i];
+          box.innerHTML = '';
+          box.appendChild(h('div', { 'class': 'foundcard' }, [h('div', { 'class': 'foundart', html: ART.svg(a.art, 70) }),
+            h('h2', { text: 'خطوة الدقة' }),
+            h('p', { 'class': 'note', text: 'وجدنا ' + pool.length + ' ريموتات تشترك في هذا الكود. نرسل الآن زر «' + pick.k[1] + '» (' + (i + 1) + ' من ' + codes.length + ') لنعرف ريموت تلفازك بالضبط.' })]));
+          var q = h('div', { 'class': 'q' }, [
+            h('button', { 'class': 'btn ghost', html: ic('close') + 'لم يستجب', onclick: function () { ask(i + 1); } }),
+            h('button', { 'class': 'btn okb', html: ic('check') + 'استجاب', onclick: function () { pool = pick.groups[code]; next(); } })]);
+          box.appendChild(h('h3', { 'class': 'qtitle', text: 'هل استجاب التلفاز لزر «' + pick.k[1] + '»؟' }));
+          box.appendChild(q);
+          box.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', html: ic('restore') + 'أعد الإرسال', onclick: function () { sendCode(code); } }));
+          box.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', html: ic('save') + 'تخطَّ واحفظ الآن', onclick: function () { done(pool); } }));
+          sendCode(code);
+        })(0);
+      }
+      next();
+    }
     function saveFound(e, name, brand) {
       var r = { id: uid(), created: Date.now(), used: Date.now(), name: name, cat: a.cat, brand: brand };
       var done = function () {
@@ -1879,27 +1916,26 @@
       var refs = (e.r || []).filter(function (x) { return x && typeof x === 'object'; });
       var fids = []; refs.forEach(function (x) { if (fids.indexOf(x[0]) < 0) fids.push(x[0]); });
       Promise.all(fids.map(function (f) { return brandFile(f).then(function (ms) { return { f: f, ms: ms }; }); })).then(function (L) {
-        var best = null, bad = /service|factory|svc|test/i;
+        var bad = /service|factory|svc|test/i, pool = [];
         refs.forEach(function (x) {
           var file = L.filter(function (y) { return y.f === x[0]; })[0]; if (!file) return;
-          var m = file.ms[x[1]]; if (!m) return;
+          var m = file.ms[x[1]]; if (!m || pool.some(function (p) { return p.m === m; })) return;
           var bs = m[1].filter(function (b) { return IR.supported(b[1]); });
-          var score = bs.length - (bad.test(m[0]) ? 1000 : 0);
-          if (!best || score > best.score) best = { score: score, m: m, bs: bs, f: x[0] };
+          pool.push({ score: bs.length - (bad.test(m[0]) ? 1000 : 0), m: m, bs: bs, f: x[0] });
         });
-        if (!best) { toast('تعذّر تحميل الريموت'); return; }
-        r.brand = niceBrand(fileBrand(best.f)) || brand;
-        r.model = best.m[0];
-        var others = [];
-        refs.forEach(function (x) {
-          if (x[0] === best.f && best.m === (L.filter(function (y) { return y.f === x[0]; })[0] || { ms: [] }).ms[x[1]]) return;
-          var file = L.filter(function (y) { return y.f === x[0]; })[0]; if (!file || !file.ms[x[1]]) return;
-          others.push(file.ms[x[1]][1].filter(function (b) { return IR.supported(b[1]); }));
-        });
-        r.buttons = mergeFamily(best.bs, others);
-        r.kind = isAc ? 'acfile' : cat(a.cat).kind;
-        r.src = { brand: fileBrand(best.f), files: fids, conv: [], tabs: [] };
-        done();
+        if (!pool.length) { toast('تعذّر تحميل الريموت'); return; }
+        function finish(keep) {
+          var best = null; keep.forEach(function (p) { if (!best || p.score > best.score) best = p; });
+          r.brand = niceBrand(fileBrand(best.f)) || brand;
+          r.model = best.m[0];
+          /* only models that answered the same as the TV may lend their extra buttons */
+          r.buttons = mergeFamily(best.bs, keep.filter(function (p) { return p !== best; }).map(function (p) { return p.bs; }));
+          r.kind = isAc ? 'acfile' : cat(a.cat).kind;
+          r.src = { brand: fileBrand(best.f), files: fids, conv: [], tabs: [] };
+          done();
+        }
+        if (isAc || pool.length < 2) { finish(pool); return; }
+        verifyModels(pool, finish);
       });
     }
     layout();
