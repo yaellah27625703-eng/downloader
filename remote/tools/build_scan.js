@@ -37,6 +37,8 @@ const ENGINE_BRANDS = {
   'coolix:0': ['Midea', 'Carrier', 'Electrolux', 'York', 'Beko', 'ZAMIL', 'Ballu', 'Timberk', 'Airmax', 'Ariston', 'Ferroli', 'Royal Clima'],
   'midea:0': ['Midea', 'Carrier', 'Comfee'],
   'lg:1': ['LG'], 'lg:2': ['LG', 'Friedrich'],
+  'samsung:0': ['Samsung'], 'daikin:0': ['Daikin'], 'haier:0': ['Haier'], 'tcl:0': ['TCL'], 'panasonic:1': ['Panasonic'], 'panasonic:2': ['Panasonic'],
+  'mitsubishi:0': ['Mitsubishi', 'Mitsubishi Electric'], 'toshiba:0': ['Toshiba'],
   'mirage:1': ['Changhong', 'Mirage', 'Premier', 'Arrow', 'KColor', 'Starwind', 'Tronitechnik', 'Beko'],
   'mirage:2': ['Changhong', 'Mirage', 'Maxell', 'Premier', 'Arrow', 'KColor', 'Starwind', 'Beko']
 };
@@ -77,7 +79,8 @@ for (const [mode, cfg] of Object.entries(MODES)) {
     for (const [ev, brands] of Object.entries(ENGINE_BRANDS)) {
       const [engine, variant] = ev.split(':');
       const sg = IR.acSignal(engine, +variant, { power: true, mode: 'cool', temp: 24, fan: 'auto', fresh: true });
-      const sigKey = keyOfPattern(sg.pattern);
+      let sigKey = keyOfPattern(sg.pattern);
+      if (byKey.has(sigKey)) sigKey += '#' + ev;  // variants that differ only late in the message
       byKey.set(sigKey, { c: 'E:' + ev, w: 100000 - (k++), b: brands.slice(), n: 0, r: [], bonus: 0, bc: {}, fixed: true });
     }
     for (const [man, list] of index.actab || []) {

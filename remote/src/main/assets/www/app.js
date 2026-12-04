@@ -677,7 +677,7 @@
       }
       if (c.k === 'ac' && !t) {
         box.appendChild(h('div', { 'class': 'sec', html: '<span>لا تعرف العلامة أو لم تجدها؟</span>' }));
-        box.appendChild(h('div', { 'class': 'list' }, [li('art:ac', 'مكيف آخر — جرّب الأنواع الشائعة', 'Gree · Midea · Coolix · LG · Changhong — تحكم كامل بالحرارة', null, function () { show(viewMatch, { cat: 'ac', brand: '', files: [], conv: [] }); })]));
+        box.appendChild(h('div', { 'class': 'list' }, [li('art:ac', 'مكيف آخر — جرّب الأنواع الشائعة', 'Gree · Midea · Samsung · Daikin · Haier · TCL · Panasonic · Mitsubishi · Toshiba · LG — تحكم كامل', null, function () { show(viewMatch, { cat: 'ac', brand: '', files: [], conv: [] }); })]));
       }
       box.appendChild(h('div', { 'class': 'sec', html: '<span>كل العلامات</span><span>' + shown.length + '</span>' }));
       var list = h('div', { 'class': 'list' }), last = '';
@@ -705,6 +705,11 @@
     lg: ['lg', 'friedrich'],
     mirage: ['changhong', 'mirage', 'premier', 'arrow', 'kcolor', 'starwind', 'maxell', 'tronitechnik', 'beko']
   };
+  /* brands with their own full-state protocol: brand -> [[engine, variant, label]] (tried first) */
+  var ENG2 = { samsung: 'samsung', daikin: 'daikin', haier: 'haier', casarte: 'haier', tcl: 'tcl', teknopoint: 'tcl', panasonic: 'panasonic', national: 'panasonic',
+    mitsubishi: 'mitsubishi', 'mitsubishi electric': 'mitsubishi', toshiba: 'toshiba' };
+  var ENG2_LIST = [['samsung', 0, 'بروتوكول Samsung'], ['daikin', 0, 'بروتوكول Daikin'], ['haier', 0, 'بروتوكول Haier'], ['tcl', 0, 'بروتوكول TCL'],
+    ['panasonic', 1, 'بروتوكول Panasonic (النوع 1)'], ['panasonic', 2, 'بروتوكول Panasonic (النوع 2)'], ['mitsubishi', 0, 'بروتوكول Mitsubishi Electric'], ['toshiba', 0, 'بروتوكول Toshiba']];
   /* brands shown in the AC list even when the code database has no file for them (they use a built-in protocol) */
   var AC_EXTRA = ['Changhong', 'Mirage', 'Premier', 'Arrow', 'KColor', 'Starwind', 'Maxell', 'Tronitechnik'];
   function engLabel(engine, variant) { var e = IR.AC[engine]; return engine === 'lg' ? 'LG ' + variant : e.names ? e.names[variant] : e.name; }
@@ -715,8 +720,9 @@
     if (l) { addE('lg', 1, 'بروتوكول LG (النوع 1)'); addE('lg', 2, 'بروتوكول LG (النوع 2)'); }
     if (g) addE('gree', 0, 'بروتوكول Gree');
     if (mi) { addE('mirage', 1, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 1)'); addE('mirage', 2, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 2)'); }
+    if (ENG2[b]) ENG2_LIST.forEach(function (q) { if (q[0] === ENG2[b]) addE(q[0], q[1], q[2]); });
     if (c) { addE('coolix', 0, 'بروتوكول Coolix (Midea R51)'); addE('midea', 0, 'بروتوكول Midea'); }
-    var rest = [['gree', 0, 'بروتوكول Gree'], ['coolix', 0, 'بروتوكول Coolix (Midea R51)'], ['midea', 0, 'بروتوكول Midea'], ['lg', 1, 'بروتوكول LG (النوع 1)'], ['lg', 2, 'بروتوكول LG (النوع 2)'], ['mirage', 1, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 1)'], ['mirage', 2, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 2)']];
+    var rest = ENG2_LIST.concat([['gree', 0, 'بروتوكول Gree'], ['coolix', 0, 'بروتوكول Coolix (Midea R51)'], ['midea', 0, 'بروتوكول Midea'], ['lg', 1, 'بروتوكول LG (النوع 1)'], ['lg', 2, 'بروتوكول LG (النوع 2)'], ['mirage', 1, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 1)'], ['mirage', 2, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 2)']]);
     var tail = [];
     rest.forEach(function (r) { if (!out.some(function (o) { return o.engine === r[0] && o.variant === r[1]; })) tail.push({ engine: r[0], variant: r[1], label: r[2], generic: true }); });
     return { first: out, tail: tail };
@@ -1082,18 +1088,25 @@
        codetoggle = fixed on/off commands; timer = off-timer steps */
     var X = { swing: ['swing', 'التأرجح', 'swing', 'cyan'], swing_step: ['swing_step', 'اتجاه الهواء', 'swap', 'violet'], turbo: ['turbo', 'تيربو', 'bolt', 'amber'],
       sleep: ['sleep', 'النوم', 'moon', 'indigo'], quiet: ['quiet', 'الوضع الهادئ', 'mute', 'rose'], timer: ['timer', 'مؤقت الإيقاف', 'clock', 'purple'],
-      clean: ['clean', 'التنظيف الذاتي', 'broom', 'green'], xfan: ['xfan', 'التجفيف الذاتي (X-Fan)', 'broom', 'green'], led: ['led', 'إضاءة الشاشة', 'light', 'yellow'], light: ['light', 'إضاءة الشاشة', 'light', 'yellow'] };
+      clean: ['clean', 'التنظيف الذاتي', 'broom', 'green'], econo: ['econo', 'الوضع الاقتصادي', 'leaf', 'green'], xfan: ['xfan', 'التجفيف الذاتي (X-Fan)', 'broom', 'green'], led: ['led', 'إضاءة الشاشة', 'light', 'yellow'], light: ['light', 'إضاءة الشاشة', 'light', 'yellow'] };
     var SPEC = {
       gree: [['swing', 'toggle'], ['turbo', 'toggle'], ['sleep', 'toggle'], ['timer', 'timer'], ['xfan', 'toggle'], ['light', 'toggle']],
       coolix: [['swing', 'code'], ['swing_step', 'code'], ['turbo', 'code'], ['sleep', 'code'], ['clean', 'code'], ['led', 'code']],
       midea: [['swing', 'code'], ['turbo', 'code'], ['sleep', 'toggle'], ['quiet', 'codetoggle'], ['timer', 'timer'], ['clean', 'code'], ['light', 'code']],
       lg: [['swing', 'code'], ['led', 'code']],
+      samsung: [['swing', 'toggle'], ['turbo', 'toggle'], ['quiet', 'toggle'], ['clean', 'pulse'], ['light', 'toggle']],
+      daikin: [['swing', 'toggle'], ['turbo', 'toggle'], ['quiet', 'toggle'], ['econo', 'toggle'], ['clean', 'toggle']],
+      haier: [['swing', 'toggle'], ['turbo', 'toggle'], ['quiet', 'toggle'], ['sleep', 'toggle']],
+      tcl: [['swing', 'toggle'], ['turbo', 'toggle'], ['quiet', 'toggle'], ['econo', 'toggle'], ['light', 'toggle']],
+      panasonic: [['swing', 'toggle'], ['turbo', 'toggle'], ['quiet', 'toggle']],
+      mitsubishi: [['swing', 'toggle'], ['quiet', 'toggle']],
+      toshiba: [['swing', 'toggle'], ['turbo', 'toggle'], ['econo', 'toggle']],
       mirage: r.ac.variant === 2 ? [['swing', 'toggle'], ['turbo', 'toggle'], ['sleep', 'toggle']] :
         [['swing', 'toggle'], ['turbo', 'toggle'], ['sleep', 'toggle'], ['quiet', 'toggle'], ['timer', 'timer'], ['clean', 'pulse'], ['led', 'pulse']]
     };
     var extras = (SPEC[r.ac.engine] || []).map(function (q) { return X[q[0]].concat([q[1]]); });
     return Promise.resolve({ min: e.min, max: e.max, step: 1, modes: e.modes, fans: e.fans, swings: [], name: engLabel(r.ac.engine, r.ac.variant), extras: extras,
-      send: function (state, extra, once) { var sg = IR.acSignal(r.ac.engine, r.ac.variant, state, extra); return transmit(once || extra ? sg : IR.twice(sg, 100000)); } });
+      send: function (state, extra, once) { var sg = IR.acSignal(r.ac.engine, r.ac.variant, state, extra); return transmit(once || extra || (sg && sg.once) ? sg : IR.twice(sg, 100000)); } });
   }
   function acSend(r, extra) { return acModel(r).then(function (m) { return m.send(r.ac.state, extra); }); }
   function acPower(r, on) {
@@ -1128,7 +1141,7 @@
         '<div class="tp">' + (fanOnly && st.power ? '<span class="fo">' + ic('fan') + '</span>' : tt + '<sup>°C</sup>') + '</div>' +
         '<div class="meta"><span>' + tile(md[1], 20, md[2]) + md[0] + '</span><span>' + bars(fanLevel(st.fan, m.fans)) + fanLabel(st.fan) + '</span>' + (m.swings.length && st.swing ? '<span>' + ic('swing') + swingLabel(st.swing) + '</span>' : st.swing === true ? '<span>' + ic('swing') + 'تأرجح</span>' : '') +
         (st.power && st.turbo ? '<span>' + ic('bolt') + 'تيربو</span>' : '') + (st.power && st.sleep ? '<span>' + ic('moon') + 'نوم</span>' : '') +
-        (st.power && st.quiet ? '<span>' + ic('mute') + 'هادئ</span>' : '') + (st.power && st.offTimer ? '<span>' + ic('clock') + (st.offTimer / 60) + ' س</span>' : '') + '</div>';
+        (st.power && st.quiet ? '<span>' + ic('mute') + 'هادئ</span>' : '') + (st.power && st.econo ? '<span>' + ic('leaf') + 'اقتصادي</span>' : '') + (st.power && st.offTimer ? '<span>' + ic('clock') + (st.offTimer / 60) + ' س</span>' : '') + '</div>';
       Array.prototype.forEach.call(modesEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === st.mode); });
       Array.prototype.forEach.call(fansEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === st.fan); });
       Array.prototype.forEach.call(swEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === String(st.swing)); });
@@ -1163,7 +1176,7 @@
       m.extras.forEach(function (x) {
         var el = h('button', { 'class': 'k art', html: tile(x[2], 30, x[3]) + '<span class="kl">' + x[1] + '</span>' });
         press(el, function () {
-          if (x[4] === 'toggle') { change(function () { if (x[0] === 'light') st.light = st.light === false; else st[x[0]] = !st[x[0]]; }); toast(x[1] + ': ' + ((x[0] === 'light' ? st.light !== false : st[x[0]]) ? 'يعمل' : 'متوقف')); }
+          if (x[4] === 'toggle') { change(function () { if (x[0] === 'light') st.light = st.light === false; else st[x[0]] = !st[x[0]]; if (x[0] === 'quiet') st.quietChanged = true; }); delete st.quietChanged; toast(x[1] + ': ' + ((x[0] === 'light' ? st.light !== false : st[x[0]]) ? 'يعمل' : 'متوقف')); }
           else if (x[4] === 'pulse') { st[x[0]] = true; m.send(st, null, true); delete st[x[0]]; toast(x[1]); }
           else if (x[4] === 'codetoggle') { st[x[0]] = !st[x[0]]; m.send(st, x[0] + (st[x[0]] ? '_on' : '_off')); save(); paint(); toast(x[1] + ': ' + (st[x[0]] ? 'يعمل' : 'متوقف')); }
           else if (x[4] === 'timer') {

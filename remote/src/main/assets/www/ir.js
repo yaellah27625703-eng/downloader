@@ -377,6 +377,235 @@ var IR = (function () {
       frames: function (b) {
         return pdFrame({ hm: 8360, hs: 4248, m1: 554, s1: 1592, m0: 554, s0: 545 }, bytesLSB(b), 554);
       }
+    },
+    /* ---- Full-state protocols for Samsung, Daikin, Haier, TCL, Panasonic, Mitsubishi Electric and Toshiba.
+       Byte layouts, defaults, checksums and timings follow IRremoteESP8266 (IRac mappings), and were checked
+       against that library's own encoder output. ---- */
+    samsung: {
+      name: 'Samsung', min: 16, max: 30,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        var b = [0x02, 0x92, 0x0F, 0x00, 0x00, 0x00, 0xF0, 0x01, 0x02, 0xAE, 0x71, 0x00, 0x15, 0xF0];
+        var mode = { auto: 0, cool: 1, dry: 2, fan: 3, heat: 4 }[s.mode] || 0;
+        var pw = s.power ? 3 : 0;
+        b[6] = (b[6] & 0xCF) | (pw << 4); b[13] = (b[13] & 0xCF) | (pw << 4);
+        b[12] = (b[12] & 0x8F) | (mode << 4);
+        var fan = (b[12] >> 1) & 7;
+        function setFan(v) { if (mode === 0 ? v !== 6 : v === 6) return; fan = v; }
+        if (mode === 0) fan = 6; else if (fan === 6) fan = 0;
+        b[11] = (b[11] & 0x0F) | ((Math.min(30, Math.max(16, s.temp)) - 16) << 4);
+        setFan({ auto: 0, low: 2, med: 4, high: 5 }[s.fan] || 0);
+        var swing = s.swing ? 2 : 7;
+        var quiet = false, special = 0;
+        if (s.quiet) { quiet = true; setFan(0); special = 0; }
+        if (s.turbo) { special = mode === 0 ? 0 : 3; setFan(7); quiet = false; } else special = 0;  /* Powerful needs the Turbo fan, which Auto mode refuses */
+        b[5] = (b[5] & 0xDF) | (quiet ? 0x20 : 0);
+        b[9] = (b[9] & 0x8F) | (swing << 4);
+        b[10] = (b[10] & 0x61) | (special << 1) | (s.light === false ? 0 : 0x10) | (s.clean ? 0x80 : 0);
+        b[11] = (b[11] & 0xFC) | (s.clean ? 0x02 : 0);
+        b[12] = (b[12] & 0xF1) | (fan << 1);
+        b[13] &= 0xFB;
+        var x = b.slice(0, 7).concat([0x01, 0xD2, 0x0F, 0x00, 0x00, 0x00, 0x00], b.slice(7));
+        function pc(v) { var c = 0; while (v) { c += v & 1; v >>= 1; } return c; }
+        for (var o = 0; o < 21; o += 7) {
+          var sum = pc(x[o]) + pc(x[o + 1] & 15) + pc(x[o + 2] >> 4) + pc(x[o + 3]) + pc(x[o + 4]) + pc(x[o + 5]) + pc(x[o + 6]);
+          sum = (sum ^ 255) & 255;
+          x[o + 1] = (x[o + 1] & 0x0F) | ((sum & 15) << 4);
+          x[o + 2] = (x[o + 2] & 0xF0) | (sum >> 4);
+        }
+        return x;
+      },
+      frames: function (b) {
+        var p = [690, 17844], t = { hm: 3086, hs: 8864, m1: 586, s1: 1432, m0: 586, s0: 436 };
+        for (var o = 0; o < b.length; o += 7) p = p.concat(pdFrame(t, bytesLSB(b.slice(o, o + 7)), 586), [2886]);
+        p.pop(); return p;
+      }
+    },
+    daikin: {
+      name: 'Daikin', min: 16, max: 32,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        var b = []; for (var i = 0; i < 35; i++) b.push(0);
+        [[0, 0x11], [1, 0xDA], [2, 0x27], [4, 0xC5], [8, 0x11], [9, 0xDA], [10, 0x27], [12, 0x42], [16, 0x11], [17, 0xDA], [18, 0x27],
+          [21, 0x49], [22, 0x1E], [24, 0xB0], [27, 0x06], [28, 0x60], [31, 0xC0]].forEach(function (q) { b[q[0]] = q[1]; });
+        var m = { auto: 0, dry: 2, cool: 3, heat: 4, fan: 6 }[s.mode] || 0;
+        b[21] = (b[21] & 0x8E) | (s.power ? 1 : 0) | (m << 4);
+        b[22] = Math.min(32, Math.max(10, s.temp)) * 2;
+        var fan = { auto: 10, low: 3, med: 5, high: 6 }[s.fan] || 10;
+        var sw = s.swing ? 15 : 0;
+        b[24] = sw | (fan << 4); b[25] = (b[25] & 0xF0) | 0;
+        var quiet = !!s.quiet, pow = false, eco = false;
+        if (s.turbo) { pow = true; quiet = false; eco = false; }
+        if (s.econo) { eco = true; pow = false; }
+        b[29] = (pow ? 1 : 0) | (quiet ? 0x20 : 0);
+        b[32] = (b[32] & 0xFB) | (eco ? 4 : 0);
+        b[33] = (b[33] & 0xFD) | (s.clean ? 2 : 0);
+        function sum(a, z) { var t = 0; for (var k = a; k < z; k++) t += b[k]; return t & 255; }
+        b[7] = sum(0, 7); b[15] = sum(8, 15); b[34] = sum(16, 34);
+        return b;
+      },
+      frames: function (b) {
+        var t = { hm: 3650, hs: 1623, m1: 428, s1: 1280, m0: 428, s0: 428 };
+        var p = pdFrame({ m1: 428, s1: 1280, m0: 428, s0: 428 }, [0, 0, 0, 0, 0], 428).concat([29428]);
+        p = p.concat(pdFrame(t, bytesLSB(b.slice(0, 8)), 428), [29428], pdFrame(t, bytesLSB(b.slice(8, 16)), 428), [29428], pdFrame(t, bytesLSB(b.slice(16)), 428));
+        return p;
+      }
+    },
+    haier: {
+      name: 'Haier', min: 16, max: 30,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        var b = []; for (var i = 0; i < 22; i++) b.push(0);
+        var m = { auto: 0, cool: 1, dry: 2, heat: 4, fan: 6 }[s.mode] || 0;
+        var f = { auto: 5, high: 1, med: 2, low: 3 }[s.fan] || 5;
+        var t = Math.min(30, Math.max(16, s.temp)) - 16;
+        var turbo = false, quiet = false;
+        if (m === 1 || m === 4) { quiet = !!s.quiet; if (quiet) turbo = false; if (s.turbo) { turbo = true; quiet = false; } }
+        b[0] = 0xA6;
+        b[1] = (s.swing ? 0xC : 0) | (t << 4);
+        b[4] = s.power ? 0x40 : 0;
+        b[5] = f << 5;
+        b[6] = (turbo ? 0x40 : 0) | (quiet ? 0x80 : 0);
+        b[7] = m << 5;
+        b[8] = s.sleep ? 0x80 : 0;
+        b[12] = 0x05;               /* button: power */
+        b[14] = 0xB7;
+        b[16] = (f === 5 ? 0 : f) << 6;
+        var a = 0, k; for (k = 0; k < 13; k++) a += b[k]; b[13] = a & 255;
+        a = 0; for (k = 14; k < 21; k++) a += b[k]; b[21] = a & 255;
+        return b;
+      },
+      frames: function (b) {
+        return [3000, 3000].concat(pdFrame({ hm: 3000, hs: 4300, m1: 520, s1: 1650, m0: 520, s0: 650 }, bytesMSB(b), 520));
+      }
+    },
+    tcl: {
+      name: 'TCL', min: 16, max: 31,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        var b = [0x23, 0xCB, 0x26, 0x01, 0x00, 0x24, 0x03, 0x07, 0x40, 0x00, 0x00, 0x00, 0x00, 0x03];
+        var m = { heat: 1, dry: 2, cool: 3, fan: 7, auto: 8 }[s.mode] || 8;
+        var fan = b[8] & 7, swv = (b[8] >> 3) & 7;
+        b[5] = (b[5] & 0xFB) | (s.power ? 4 : 0);
+        if (m === 7) fan = 5;
+        b[6] = (b[6] & 0xF0) | m;
+        var t = Math.min(31, Math.max(16, s.temp));
+        b[7] = (b[7] & 0xF0) | (31 - t); b[12] &= 0xDF;
+        fan = { auto: 0, low: 2, med: 3, high: 5 }[s.fan] || 0;
+        swv = s.swing ? 7 : 0;
+        b[12] &= 0xF7;
+        if (s.turbo) { b[6] |= 0x20; fan = 5; swv = 7; } else b[6] &= 0xDF;
+        b[5] = (b[5] & 0xBF) | (s.light === false ? 0x40 : 0);
+        b[5] = (b[5] & 0x7F) | (s.econo ? 0x80 : 0);
+        b[6] &= 0xEF;
+        b[8] = (b[8] & 0xC0) | fan | (swv << 3);
+        b[12] |= 0x80;
+        var a = 0; for (var k = 0; k < 13; k++) a += b[k]; b[13] = a & 255;
+        if (!s.quiet && !s.quietChanged) return [b];
+        var q = [0x23, 0xCB, 0x26, 0x02, 0x00, s.quiet ? 0x60 : 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0];
+        a = 0xF; for (k = 0; k < 13; k++) a += q[k]; q[13] = a & 255;
+        return [q, b];
+      },
+      frames: function (list) {
+        if (typeof list[0] === 'number') list = [list];
+        var p = [];
+        list.forEach(function (b, i) {
+          if (i) p.push(100000);
+          p = p.concat(pdFrame({ hm: 3000, hs: 1650, m1: 500, s1: 1050, m0: 500, s0: 325 }, bytesLSB(b), 500));
+        });
+        return p;
+      }
+    },
+    panasonic: {
+      name: 'Panasonic', min: 16, max: 30, freq: 36700,
+      names: { 1: 'Panasonic (DKE)', 2: 'Panasonic (NKE)' },
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s, variant) {
+        var b = [0x02, 0x20, 0xE0, 0x04, 0x00, 0x00, 0x00, 0x06, 0x02, 0x20, 0xE0, 0x04, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00,
+          0x00, 0x0E, 0xE0, 0x00, 0x00, 0x81, 0x00, 0x00, 0x00];
+        var nke = variant === 2;
+        b[13] &= 0xF0; b[17] = 0; b[21] &= 0xEF; b[23] = 0x81; b[25] = 0;
+        if (nke) b[17] = 0x06; else { b[23] = 0x01; b[25] = 0x06; b[17] = (b[17] & 0xF0) | 6; }
+        var m = { auto: 0, dry: 2, cool: 3, heat: 4, fan: 6 }[s.mode] || 0;
+        b[13] = (b[13] & 0x0E) | (s.power ? 1 : 0) | (m << 4);
+        var t = Math.min(30, Math.max(16, s.temp));
+        b[14] = (b[14] & 0xC1) | (t << 1);
+        var f = { auto: 7, low: 1, med: 2, high: 3 }[s.fan]; if (f === undefined) f = 7;
+        b[16] = ((f + 3) << 4) | (s.swing ? 0xF : 3);
+        b[17] = (b[17] & 0xF0) | (nke ? 6 : 0xD);
+        var q = !!s.quiet, pw = false;
+        if (s.turbo) { pw = true; q = false; }
+        b[21] = (b[21] & 0xDE) | (q ? 1 : 0) | (pw ? 0x20 : 0);
+        if (!nke) b[22] &= 0xFE;
+        var a = 0xF4; for (var k = 0; k < 26; k++) a += b[k]; b[26] = a & 255;
+        return b;
+      },
+      frames: function (b) {
+        var t = { hm: 3456, hs: 1728, m1: 432, s1: 1296, m0: 432, s0: 432 };
+        return pdFrame(t, bytesLSB(b.slice(0, 8)), 432).concat([10000], pdFrame(t, bytesLSB(b.slice(8)), 432));
+      }
+    },
+    mitsubishi: {
+      name: 'Mitsubishi Electric', min: 16, max: 31, once: true,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        var b = [0x23, 0xCB, 0x26, 0x01, 0x00, 0x20, 0x08, 0x06, 0x30, 0x45, 0x67, 0, 0, 0, 0, 0, 0, 0];
+        b[5] = (b[5] & 0xDF) | (s.power ? 0x20 : 0);
+        var m = { heat: 1, dry: 2, cool: 3, auto: 4, fan: 7 }[s.mode] || 4;
+        b[8] = { 4: 0x30, 3: 0x36, 2: 0x32, 1: 0x30, 7: 0x37 }[m];
+        b[6] = (b[6] & 0xC7) | (m << 3);
+        var t = Math.min(31, Math.max(16, s.temp));
+        b[7] = (b[7] & 0xE0) | (t - 16);
+        var f = { auto: 0, low: 1, med: 2, high: 3 }[s.fan] || 0;
+        if (s.quiet) f = 6;
+        var fa = f === 0; if (f >= 5) f--;
+        var v = s.swing ? 7 : 0;
+        b[9] = f | (v << 3) | 0x40 | (fa ? 0x80 : 0);
+        b[16] = (b[16] & 0xC7) | (v << 3);
+        b[8] = (b[8] & 0x0F) | (3 << 4);
+        b[15] &= 0xDF;
+        var a = 0; for (var k = 0; k < 17; k++) a += b[k]; b[17] = a & 255;
+        return b;
+      },
+      frames: function (b) {
+        var f = pdFrame({ hm: 3400, hs: 1750, m1: 450, s1: 1300, m0: 450, s0: 420 }, bytesLSB(b), 440);
+        return f.concat([15500], f);
+      }
+    },
+    toshiba: {
+      name: 'Toshiba', min: 17, max: 30, once: true,
+      modes: ['cool', 'heat', 'dry', 'fan', 'auto'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s) {
+        var m = { auto: 0, cool: 1, dry: 2, heat: 3, fan: 4 }[s.mode] || 0;
+        var len = 9, eco = 0;
+        if (s.turbo) { eco = 1; len = 10; }
+        if (s.econo) { eco = 3; len = 10; }
+        if (!s.power) { m = 7; len = 9; }
+        var t = Math.min(30, Math.max(17, s.temp)) - 17;
+        var f = { auto: 0, low: 3, med: 4, high: 5 }[s.fan] || 0;
+        function msg(n, swingMsg) {
+          var b = [0xF2, 0, 0, 0, 0x01, 0, 0, 0, 0, 0];
+          b[2] = n - 6;
+          b[4] = 0x01 | (n === 10 ? 0x08 : 0) | (n === 7 ? 0x20 : 0);
+          b[5] = swingMsg ? (s.swing ? 1 : 2) : (t << 4);
+          b[6] = m | (f << 5);
+          b[8] = eco;
+          b[1] = (~b[0]) & 255; b[3] = (~b[2]) & 255;
+          b = b.slice(0, n);
+          var x = 0; for (var k = 0; k < n - 1; k++) x ^= b[k]; b[n - 1] = x;
+          return b;
+        }
+        return [msg(len, false), msg(7, true)];
+      },
+      frames: function (list) {
+        var t = { hm: 4400, hs: 4300, m1: 580, s1: 1600, m0: 580, s0: 490 }, p = [];
+        list.forEach(function (b, i) {
+          var f = pdFrame(t, bytesMSB(b), 580);
+          if (i) p.push(7400);
+          p = p.concat(f, [7400], f);
+        });
+        return p;
+      }
     }
   };
   /* "AC:engine[:variant]" + state -> transmit pattern */
@@ -384,7 +613,7 @@ var IR = (function () {
     var e = AC[engine]; if (!e) return null;
     var b = extraKey ? (e.extra || {})[extraKey] : e.bytes(s, variant);
     if (!b) return null;
-    return { freq: 38000, pattern: clamp(e.frames(b, variant)) };
+    return { freq: e.freq || 38000, pattern: clamp(e.frames(b, variant)), once: !!e.once };
   }
 
   /* ---------- air-conditioner code tables (mode -> fan -> [swing] -> temperature -> code) ---------- */
