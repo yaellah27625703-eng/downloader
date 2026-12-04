@@ -253,7 +253,8 @@ var IR = (function () {
         var t = s.mode === 'fan' ? 14 : COOLIX_TEMP[Math.min(30, Math.max(17, s.temp)) - 17];
         return [0xB2, (f << 5) | 0x1F, (t << 4) | (m << 2)];
       },
-      extra: { swing: [0xB2, 0x6B, 0xE0], swing_step: [0xB2, 0x0F, 0xE0] },
+      extra: { swing: [0xB2, 0x6B, 0xE0], swing_step: [0xB2, 0x0F, 0xE0], sleep: [0xB2, 0xE0, 0x03], turbo: [0xB5, 0xF5, 0xA2],
+        led: [0xB5, 0xF5, 0xA5], clean: [0xB5, 0xF5, 0xAA] },
       frames: function (b) {
         var bits = [];
         b.forEach(function (x) { fieldMSB(bits, x, 8); fieldMSB(bits, inv(x), 8); });
@@ -268,13 +269,16 @@ var IR = (function () {
         var m = { cool: 0, dry: 1, auto: 2, heat: 3, fan: 4 }[s.mode];
         var f = { auto: 0, low: 1, med: 2, high: 3 }[s.fan];
         var t = Math.min(30, Math.max(17, s.temp)) - 17;
-        return AC.midea.sum([0xA1, (s.power ? 0x80 : 0) | (f << 3) | m, 0x40 | t, 0xFF, 0xFF]);
+        var ot = Math.min(1440, Math.max(0, s.offTimer | 0)), hh = Math.floor(ot / 30);
+        var tb = s.power && hh ? 0x81 | (((hh - 1) & 0x3F) << 1) : 0xFF;
+        return AC.midea.sum([0xA1, (s.power ? 0x80 : 0) | (s.sleep && s.power ? 0x40 : 0) | (f << 3) | m, 0x40 | t, tb, 0xFF]);
       },
       sum: function (b5) {
         var sum = 0; for (var i = 0; i < 5; i++) sum += rev8(b5[i]);
         return b5.concat([rev8((256 - (sum & 255)) & 255)]);
       },
-      extra: { swing: [0xA2, 0x01, 0xFF, 0xFF, 0xFF, 0x7C], light: [0xA2, 0x08, 0xFF, 0xFF, 0xFF, 0x75] },
+      extra: { swing: [0xA2, 0x01, 0xFF, 0xFF, 0xFF, 0x7C], light: [0xA2, 0x08, 0xFF, 0xFF, 0xFF, 0x75], turbo: [0xA2, 0x09, 0xFF, 0xFF, 0xFF, 0x74],
+        clean: [0xA2, 0x0D, 0xFF, 0xFF, 0xFF, 0x70], quiet_on: [0xA2, 0x12, 0xFF, 0xFF, 0xFF, 0x6E], quiet_off: [0xA2, 0x13, 0xFF, 0xFF, 0xFF, 0x6F] },
       frames: function (b) {
         var t = { hm: 4450, hs: 4400, m1: 560, s1: 1600, m0: 560, s0: 540 };
         var f1 = pdFrame(t, bytesMSB(b), 560), f2 = pdFrame(t, bytesMSB(b.map(inv)), 560);
@@ -289,9 +293,11 @@ var IR = (function () {
         var f = { auto: 0, low: 1, med: 2, high: 3 }[s.fan];
         var t = Math.min(30, Math.max(16, s.temp)) - 16;
         var b = [0, 0, 0, 0x50, 0, 0x20, 0, 0];
-        b[0] = m | (s.power ? 8 : 0) | (f << 4) | (s.swing ? 0x40 : 0);
+        b[0] = m | (s.power ? 8 : 0) | (f << 4) | (s.swing ? 0x40 : 0) | (s.sleep ? 0x80 : 0);
         b[1] = t;
-        b[2] = (s.light === false ? 0 : 0x20) | (s.turbo ? 0x10 : 0);
+        b[2] = (s.light === false ? 0 : 0x20) | (s.turbo ? 0x10 : 0) | (s.xfan && (m === 1 || m === 2) ? 0x80 : 0);
+        var ot = Math.min(1440, Math.max(0, s.offTimer | 0));
+        if (ot >= 30 && s.power) { var hr = Math.floor(ot / 60); b[1] |= 0x80 | (ot % 60 >= 30 ? 0x10 : 0) | ((Math.floor(hr / 10) & 3) << 5); b[2] |= hr % 10; }
         b[4] = s.swing ? 1 : 0;
         return AC.gree.sum(b);
       },
@@ -328,7 +334,7 @@ var IR = (function () {
         }
         return [raw];
       },
-      extra: { swing: [0x8810001] },
+      extra: { swing: [0x8810001], led: [0x88C00A6] },
       frames: function (b, variant) {
         var bits = []; fieldMSB(bits, b[0], 28);
         var t = variant === 2 ? { hm: 3200, hs: 9850, m1: 560, s1: 1480, m0: 560, s0: 450 } : { hm: 8500, hs: 4250, m1: 550, s1: 1600, m0: 550, s0: 550 };

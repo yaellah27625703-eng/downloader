@@ -1077,17 +1077,23 @@
         send: function (state) { var sg = IR.tabSignal(T, state); if (!sg) { toast('هذا الوضع غير موجود في ريموت هذا المكيف'); return false; } return transmit(IR.twice(sg, 100000)); }, extras: [] };
     });
     var e = IR.AC[r.ac.engine];
-    var extras = [];
-    if (r.ac.engine === 'gree') extras = [['swing', 'التأرجح', 'swing', 'cyan', 'toggle'], ['light', 'إضاءة الشاشة', 'light', 'yellow', 'toggle'], ['turbo', 'تيربو', 'bolt', 'amber', 'toggle']];
-    else if (r.ac.engine === 'mirage') extras = [['swing', 'التأرجح', 'swing', 'cyan', 'toggle'], ['turbo', 'تيربو', 'bolt', 'amber', 'toggle'], ['sleep', 'النوم', 'moon', 'indigo', 'toggle']].concat(r.ac.variant === 2 ? [] :
-      [['quiet', 'الوضع الهادئ', 'mute', 'rose', 'toggle'], ['timer', 'مؤقت الإيقاف', 'clock', 'purple', 'timer'], ['clean', 'التنظيف الذاتي', 'broom', 'green', 'pulse'], ['led', 'إضاءة الشاشة', 'light', 'yellow', 'pulse']]);
-    else if (e.extra) {
-      if (e.extra.swing) extras.push(['swing', 'التأرجح', 'swing', 'cyan', 'code']);
-      if (e.extra.swing_step) extras.push(['swing_step', 'اتجاه الهواء', 'swap', 'violet', 'code']);
-      if (e.extra.light) extras.push(['light', 'إضاءة الشاشة', 'light', 'yellow', 'code']);
-    }
+    /* extra buttons per protocol: [state key or code name, label, icon, colour, kind]
+       toggle = kept in the state message; pulse = one-shot bit in the state; code = fixed command;
+       codetoggle = fixed on/off commands; timer = off-timer steps */
+    var X = { swing: ['swing', 'التأرجح', 'swing', 'cyan'], swing_step: ['swing_step', 'اتجاه الهواء', 'swap', 'violet'], turbo: ['turbo', 'تيربو', 'bolt', 'amber'],
+      sleep: ['sleep', 'النوم', 'moon', 'indigo'], quiet: ['quiet', 'الوضع الهادئ', 'mute', 'rose'], timer: ['timer', 'مؤقت الإيقاف', 'clock', 'purple'],
+      clean: ['clean', 'التنظيف الذاتي', 'broom', 'green'], xfan: ['xfan', 'التجفيف الذاتي (X-Fan)', 'broom', 'green'], led: ['led', 'إضاءة الشاشة', 'light', 'yellow'], light: ['light', 'إضاءة الشاشة', 'light', 'yellow'] };
+    var SPEC = {
+      gree: [['swing', 'toggle'], ['turbo', 'toggle'], ['sleep', 'toggle'], ['timer', 'timer'], ['xfan', 'toggle'], ['light', 'toggle']],
+      coolix: [['swing', 'code'], ['swing_step', 'code'], ['turbo', 'code'], ['sleep', 'code'], ['clean', 'code'], ['led', 'code']],
+      midea: [['swing', 'code'], ['turbo', 'code'], ['sleep', 'toggle'], ['quiet', 'codetoggle'], ['timer', 'timer'], ['clean', 'code'], ['light', 'code']],
+      lg: [['swing', 'code'], ['led', 'code']],
+      mirage: r.ac.variant === 2 ? [['swing', 'toggle'], ['turbo', 'toggle'], ['sleep', 'toggle']] :
+        [['swing', 'toggle'], ['turbo', 'toggle'], ['sleep', 'toggle'], ['quiet', 'toggle'], ['timer', 'timer'], ['clean', 'pulse'], ['led', 'pulse']]
+    };
+    var extras = (SPEC[r.ac.engine] || []).map(function (q) { return X[q[0]].concat([q[1]]); });
     return Promise.resolve({ min: e.min, max: e.max, step: 1, modes: e.modes, fans: e.fans, swings: [], name: engLabel(r.ac.engine, r.ac.variant), extras: extras,
-      send: function (state, extra, once) { var sg = IR.acSignal(r.ac.engine, r.ac.variant, state, extra); return transmit(once || extra === 'swing' || extra === 'light' ? sg : IR.twice(sg, 100000)); } });
+      send: function (state, extra, once) { var sg = IR.acSignal(r.ac.engine, r.ac.variant, state, extra); return transmit(once || extra ? sg : IR.twice(sg, 100000)); } });
   }
   function acSend(r, extra) { return acModel(r).then(function (m) { return m.send(r.ac.state, extra); }); }
   function acPower(r, on) {
@@ -1159,13 +1165,14 @@
         press(el, function () {
           if (x[4] === 'toggle') { change(function () { if (x[0] === 'light') st.light = st.light === false; else st[x[0]] = !st[x[0]]; }); toast(x[1] + ': ' + ((x[0] === 'light' ? st.light !== false : st[x[0]]) ? 'يعمل' : 'متوقف')); }
           else if (x[4] === 'pulse') { st[x[0]] = true; m.send(st, null, true); delete st[x[0]]; toast(x[1]); }
+          else if (x[4] === 'codetoggle') { st[x[0]] = !st[x[0]]; m.send(st, x[0] + (st[x[0]] ? '_on' : '_off')); save(); paint(); toast(x[1] + ': ' + (st[x[0]] ? 'يعمل' : 'متوقف')); }
           else if (x[4] === 'timer') {
             if (!st.power) { toast('شغّل المكيف أولًا ثم اضبط مؤقت الإيقاف'); return; }
             var steps = [60, 120, 180, 240, 360, 480, 720, 0], cur = steps.indexOf(st.offTimer | 0);
             st.offTimer = steps[(cur + 1) % steps.length]; m.send(st); save(); paint();
             toast(st.offTimer ? 'سيتوقف المكيف بعد ' + (st.offTimer / 60) + ' ساعة' : 'أُلغي مؤقت الإيقاف');
           }
-          else { m.send(st, x[0]); if (x[0] === 'swing') { st.swing = !st.swing; save(); paint(); } }
+          else { m.send(st, x[0]); toast(x[1]); if (x[0] === 'swing') { st.swing = !st.swing; save(); paint(); } }
         });
         ex.appendChild(el);
       });
