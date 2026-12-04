@@ -350,11 +350,18 @@ var IR = (function () {
           b[4] = (m << 4) | ({ auto: 0, high: 1, med: 2, low: 3 }[s.fan] || 0);
           b[5] = (((s.swing ? 13 : 0) + (s.power ? 0 : 0x5F)) & 0x7F) << 1;
           if (s.turbo && m === 2) b[7] = 0x08;
+          if (s.sleep) b[6] |= 0x80;
           b[8] = 0x0C; b[10] = 0x0C;
         } else {
           b[4] = (m << 4) | ({ auto: 0, high: 1, low: 2, med: 3 }[s.fan] || 0);
           b[5] = (s.swing ? 0x02 : 0) | (s.power ? 0 : 0xC0);
           if (s.turbo) b[8] = 0x80;
+          if (s.quiet) b[3] |= 0x01;            /* Quiet */
+          if (s.sleep) b[6] |= 0x08;            /* Sleep */
+          if (s.led) b[5] |= 0x04;              /* display (LED) toggle, one-shot */
+          if (s.clean) b[7] |= 0x40;            /* Self Clean toggle, one-shot */
+          var ot = Math.min(1440, Math.max(0, s.offTimer | 0));
+          if (ot > 0 && s.power) { b[4] |= 0x04; b[10] = Math.floor(ot / 60) & 0x1F; b[11] = (ot % 60) & 0x3F; }  /* off timer */
         }
         var sum = 0;
         for (var i = 0; i < 14; i++) sum += (b[i] >> 4) + (b[i] & 15);

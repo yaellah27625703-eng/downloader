@@ -93,6 +93,7 @@
     phone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    broom: '<path d="M20 3l-7.5 7.5"/><path d="M12.5 10.5l1.5 1.5"/><path d="M11 9.5c-2.5.5-5 2.3-7 5.5l5 5c3.2-2 5-4.5 5.5-7z"/><path d="M6.5 17.5l2-2M9 20l1.5-1.5"/>',
     leaf: '<path d="M5 19c0-8 5-13 15-14 0 10-5 15-13 15"/><path d="M5 19c3-4 6-6 9-8"/>',
     thermo: '<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
     speaker: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
@@ -1078,18 +1079,19 @@
     var e = IR.AC[r.ac.engine];
     var extras = [];
     if (r.ac.engine === 'gree') extras = [['swing', 'التأرجح', 'swing', 'cyan', 'toggle'], ['light', 'إضاءة الشاشة', 'light', 'yellow', 'toggle'], ['turbo', 'تيربو', 'bolt', 'amber', 'toggle']];
-    else if (r.ac.engine === 'mirage') extras = [['swing', 'التأرجح', 'swing', 'cyan', 'toggle'], ['turbo', 'تيربو', 'bolt', 'amber', 'toggle']];
+    else if (r.ac.engine === 'mirage') extras = [['swing', 'التأرجح', 'swing', 'cyan', 'toggle'], ['turbo', 'تيربو', 'bolt', 'amber', 'toggle'], ['sleep', 'النوم', 'moon', 'indigo', 'toggle']].concat(r.ac.variant === 2 ? [] :
+      [['quiet', 'الوضع الهادئ', 'mute', 'rose', 'toggle'], ['timer', 'مؤقت الإيقاف', 'clock', 'purple', 'timer'], ['clean', 'التنظيف الذاتي', 'broom', 'green', 'pulse'], ['led', 'إضاءة الشاشة', 'light', 'yellow', 'pulse']]);
     else if (e.extra) {
       if (e.extra.swing) extras.push(['swing', 'التأرجح', 'swing', 'cyan', 'code']);
       if (e.extra.swing_step) extras.push(['swing_step', 'اتجاه الهواء', 'swap', 'violet', 'code']);
       if (e.extra.light) extras.push(['light', 'إضاءة الشاشة', 'light', 'yellow', 'code']);
     }
     return Promise.resolve({ min: e.min, max: e.max, step: 1, modes: e.modes, fans: e.fans, swings: [], name: engLabel(r.ac.engine, r.ac.variant), extras: extras,
-      send: function (state, extra) { var sg = IR.acSignal(r.ac.engine, r.ac.variant, state, extra); return transmit(extra === 'swing' || extra === 'light' ? sg : IR.twice(sg, 100000)); } });
+      send: function (state, extra, once) { var sg = IR.acSignal(r.ac.engine, r.ac.variant, state, extra); return transmit(once || extra === 'swing' || extra === 'light' ? sg : IR.twice(sg, 100000)); } });
   }
   function acSend(r, extra) { return acModel(r).then(function (m) { return m.send(r.ac.state, extra); }); }
   function acPower(r, on) {
-    return acModel(r).then(function (m) { var st = r.ac.state; st.power = on; st.fresh = on; m.send(st); st.fresh = false; save(); });
+    return acModel(r).then(function (m) { var st = r.ac.state; st.power = on; if (!on) st.offTimer = 0; st.fresh = on; m.send(st); st.fresh = false; save(); });
   }
   function gauge(st, m) {
     var f = m.max > m.min ? (st.temp - m.min) / (m.max - m.min) : .5, R = 76, C = 2 * Math.PI * R, arc = C * .75;
@@ -1118,7 +1120,9 @@
       var tt = String(st.temp).replace(/\.0$/, '');
       scr.innerHTML = gauge(st, m) + '<div class="st">' + (st.power ? '<i class="dot"></i>يعمل' : 'متوقف') + '</div>' +
         '<div class="tp">' + (fanOnly && st.power ? '<span class="fo">' + ic('fan') + '</span>' : tt + '<sup>°C</sup>') + '</div>' +
-        '<div class="meta"><span>' + tile(md[1], 20, md[2]) + md[0] + '</span><span>' + bars(fanLevel(st.fan, m.fans)) + fanLabel(st.fan) + '</span>' + (m.swings.length && st.swing ? '<span>' + ic('swing') + swingLabel(st.swing) + '</span>' : st.swing === true ? '<span>' + ic('swing') + 'تأرجح</span>' : '') + '</div>';
+        '<div class="meta"><span>' + tile(md[1], 20, md[2]) + md[0] + '</span><span>' + bars(fanLevel(st.fan, m.fans)) + fanLabel(st.fan) + '</span>' + (m.swings.length && st.swing ? '<span>' + ic('swing') + swingLabel(st.swing) + '</span>' : st.swing === true ? '<span>' + ic('swing') + 'تأرجح</span>' : '') +
+        (st.power && st.turbo ? '<span>' + ic('bolt') + 'تيربو</span>' : '') + (st.power && st.sleep ? '<span>' + ic('moon') + 'نوم</span>' : '') +
+        (st.power && st.quiet ? '<span>' + ic('mute') + 'هادئ</span>' : '') + (st.power && st.offTimer ? '<span>' + ic('clock') + (st.offTimer / 60) + ' س</span>' : '') + '</div>';
       Array.prototype.forEach.call(modesEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === st.mode); });
       Array.prototype.forEach.call(fansEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === st.fan); });
       Array.prototype.forEach.call(swEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === String(st.swing)); });
@@ -1130,7 +1134,7 @@
     function tUp() { if (st.temp < m.max) change(function () { st.temp = Math.round((st.temp + m.step) * 10) / 10; }); else toast('أعلى درجة ' + m.max + '°'); }
     function tDn() { if (st.temp > m.min) change(function () { st.temp = Math.round((st.temp - m.step) * 10) / 10; }); else toast('أدنى درجة ' + m.min + '°'); }
     press(minus, tDn, true); press(plus, tUp, true);
-    press(pw, function () { st.power = !st.power; st.fresh = st.power; m.send(st); st.fresh = false; save(); paint(); });
+    press(pw, function () { st.power = !st.power; if (!st.power) st.offTimer = 0; st.fresh = st.power; m.send(st); st.fresh = false; save(); paint(); });
     rc.appendChild(h('div', { 'class': 'acrow' }, [minus, pw, plus]));
     rc.appendChild(h('div', { 'class': 'lbl', text: 'الوضع' }));
     m.modes.forEach(function (md) {
@@ -1154,6 +1158,13 @@
         var el = h('button', { 'class': 'k art', html: tile(x[2], 30, x[3]) + '<span class="kl">' + x[1] + '</span>' });
         press(el, function () {
           if (x[4] === 'toggle') { change(function () { if (x[0] === 'light') st.light = st.light === false; else st[x[0]] = !st[x[0]]; }); toast(x[1] + ': ' + ((x[0] === 'light' ? st.light !== false : st[x[0]]) ? 'يعمل' : 'متوقف')); }
+          else if (x[4] === 'pulse') { st[x[0]] = true; m.send(st, null, true); delete st[x[0]]; toast(x[1]); }
+          else if (x[4] === 'timer') {
+            if (!st.power) { toast('شغّل المكيف أولًا ثم اضبط مؤقت الإيقاف'); return; }
+            var steps = [60, 120, 180, 240, 360, 480, 720, 0], cur = steps.indexOf(st.offTimer | 0);
+            st.offTimer = steps[(cur + 1) % steps.length]; m.send(st); save(); paint();
+            toast(st.offTimer ? 'سيتوقف المكيف بعد ' + (st.offTimer / 60) + ' ساعة' : 'أُلغي مؤقت الإيقاف');
+          }
           else { m.send(st, x[0]); if (x[0] === 'swing') { st.swing = !st.swing; save(); paint(); } }
         });
         ex.appendChild(el);
