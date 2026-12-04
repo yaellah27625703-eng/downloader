@@ -146,7 +146,7 @@
   var RECEIVERS = ['STARSAT', 'GEANT', 'TIGER', 'STRONG', 'HUMAX', 'QMAX', 'SUPERMAX', 'TELESYSTEM', 'STARMAX', 'FERGUSON', 'TECHNISAT', 'DREAMBOX', 'VU+', 'ECHOSTAR', 'TOPFIELD', 'EDISION', 'OCTAGON', 'HOMECAST', 'DIGIQUEST', 'SKYMASTER', 'FREESKY', 'DISH NETWORK', 'DISH', 'SKY', 'COOLSAT', 'COOL SAT', 'DUOSAT', 'GOLDEN INTERSTAR', 'GOLDEN MEDIA', 'CANALSAT', 'TELESTAR', 'STARMAX', 'MAXX', 'GLOBALSAT'];
   var CATS = [
     { k: 'tv', ar: 'تلفاز', ic: 'tv', kind: 'tv', cats: ['TVs', 'Monitors', 'Touchscreen_Displays', 'SmartIR_TV'], conv: 'same', pop: ['Samsung', 'LG', 'TCL', 'Hisense', 'Sony', 'Haier', 'Xiaomi', 'Toshiba', 'Philips', 'Panasonic', 'Sharp', 'Hitachi', 'JVC', 'Akai', 'Daewoo', 'Thomson', 'Grundig', 'Telefunken', 'Strong'] },
-    { k: 'ac', ar: 'مكيف', ic: 'ac', kind: 'ac', cats: ['ACs'], conv: 'same', extraConv: ['ZAMIL'], pop: ['GREE', 'Midea', 'LG', 'Samsung', 'TCL', 'Haier', 'Hisense', 'Carrier', 'Tornado', 'Unionaire', 'Daikin', 'Toshiba', 'Panasonic', 'Sharp', 'Mitsubishi Electric', 'Fujitsu', 'Hitachi', 'AUX', 'Chigo', 'Kelvinator', 'Electra', 'Beko', 'York', 'ZAMIL', 'Electrolux', 'Hyundai', 'Whirlpool', 'Tosot', 'Sinclair', 'Airwell'] },
+    { k: 'ac', ar: 'مكيف', ic: 'ac', kind: 'ac', cats: ['ACs'], conv: 'same', extraConv: ['ZAMIL'], pop: ['GREE', 'Midea', 'LG', 'Samsung', 'TCL', 'Haier', 'Hisense', 'Carrier', 'Tornado', 'Unionaire', 'Daikin', 'Toshiba', 'Panasonic', 'Sharp', 'Mitsubishi Electric', 'Fujitsu', 'Hitachi', 'AUX', 'Chigo', 'Kelvinator', 'Electra', 'Beko', 'York', 'ZAMIL', 'Electrolux', 'Hyundai', 'Whirlpool', 'Tosot', 'Sinclair', 'Airwell', 'Changhong', 'Mirage', 'Premier', 'Arrow', 'KColor', 'Starwind'] },
     { k: 'rcv', ar: 'رسيفر', ic: 'rcv', kind: 'tv', cats: ['Cable_Boxes', 'DVB-T', 'TV_Tuner'], extraConv: RECEIVERS, pop: ['STARSAT', 'GEANT', 'TIGER', 'STRONG', 'HUMAX', 'TELESYSTEM', 'TECHNISAT', 'QMAX', 'SUPERMAX', 'STARMAX'] },
     { k: 'box', ar: 'تي في بوكس', ic: 'box', kind: 'tv', cats: ['Streaming_Devices', 'Multimedia'], pop: ['Xiaomi', 'Android', 'Amazon', 'Apple', 'Roku', 'Nvidia'] },
     { k: 'fan', ar: 'مروحة', ic: 'fan', kind: 'generic', cats: ['Fans', 'SmartIR_Fans'], pop: ['Dyson', 'Xiaomi', 'Honeywell', 'Rowenta', 'Tefal', 'Lasko', 'Midea'] },
@@ -204,6 +204,11 @@
       var key = r[0].toLowerCase(), b = map[key];
       if (!b) { b = map[key] = { name: r[0], files: [], conv: [], n: 0 }; out.push(b); }
       b.tabs = (b.tabs || []).concat(r[1]); b.n += r[1].length;
+    });
+    if (c.k === 'ac') AC_EXTRA.forEach(function (nm) {
+      var key = nm.toLowerCase(), b = map[key];
+      if (!b) { b = map[key] = { name: nm, files: [], conv: [], n: 0 }; out.push(b); }
+      b.n += 2;
     });
     if (c.conv === 'all') idx.conv.forEach(function (r) { add(r[0], r[1], r[2], true); });
     else {
@@ -671,7 +676,7 @@
       }
       if (c.k === 'ac' && !t) {
         box.appendChild(h('div', { 'class': 'sec', html: '<span>لا تعرف العلامة أو لم تجدها؟</span>' }));
-        box.appendChild(h('div', { 'class': 'list' }, [li('art:ac', 'مكيف آخر — جرّب الأنواع الشائعة', 'Gree · Midea · Coolix · LG — تحكم كامل بالحرارة', null, function () { show(viewMatch, { cat: 'ac', brand: '', files: [], conv: [] }); })]));
+        box.appendChild(h('div', { 'class': 'list' }, [li('art:ac', 'مكيف آخر — جرّب الأنواع الشائعة', 'Gree · Midea · Coolix · LG · Changhong — تحكم كامل بالحرارة', null, function () { show(viewMatch, { cat: 'ac', brand: '', files: [], conv: [] }); })]));
       }
       box.appendChild(h('div', { 'class': 'sec', html: '<span>كل العلامات</span><span>' + shown.length + '</span>' }));
       var list = h('div', { 'class': 'list' }), last = '';
@@ -696,16 +701,21 @@
   var ENG = {
     gree: ['gree', 'tosot', 'sinclair'],
     coolix: ['midea', 'carrier', 'electrolux', 'york', 'beko', 'zamil', 'boston bay', 'royal clima', 'ballu', 'timberk', 'airmax', 'ariston', 'ferroli', 'inventum', 'windfree'],
-    lg: ['lg', 'friedrich']
+    lg: ['lg', 'friedrich'],
+    mirage: ['changhong', 'mirage', 'premier', 'arrow', 'kcolor', 'starwind', 'maxell', 'tronitechnik', 'beko']
   };
+  /* brands shown in the AC list even when the code database has no file for them (they use a built-in protocol) */
+  var AC_EXTRA = ['Changhong', 'Mirage', 'Premier', 'Arrow', 'KColor', 'Starwind', 'Maxell', 'Tronitechnik'];
+  function engLabel(engine, variant) { var e = IR.AC[engine]; return engine === 'lg' ? 'LG ' + variant : e.names ? e.names[variant] : e.name; }
   function enginesFor(brand) {
     var b = (brand || '').toLowerCase(), out = [];
     function addE(e, v, lab) { out.push({ engine: e, variant: v, label: lab }); }
-    var g = ENG.gree.indexOf(b) >= 0, c = ENG.coolix.indexOf(b) >= 0, l = ENG.lg.indexOf(b) >= 0;
+    var g = ENG.gree.indexOf(b) >= 0, c = ENG.coolix.indexOf(b) >= 0, l = ENG.lg.indexOf(b) >= 0, mi = ENG.mirage.indexOf(b) >= 0;
     if (l) { addE('lg', 1, 'بروتوكول LG (النوع 1)'); addE('lg', 2, 'بروتوكول LG (النوع 2)'); }
     if (g) addE('gree', 0, 'بروتوكول Gree');
+    if (mi) { addE('mirage', 1, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 1)'); addE('mirage', 2, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 2)'); }
     if (c) { addE('coolix', 0, 'بروتوكول Coolix (Midea R51)'); addE('midea', 0, 'بروتوكول Midea'); }
-    var rest = [['gree', 0, 'بروتوكول Gree'], ['coolix', 0, 'بروتوكول Coolix (Midea R51)'], ['midea', 0, 'بروتوكول Midea'], ['lg', 1, 'بروتوكول LG (النوع 1)'], ['lg', 2, 'بروتوكول LG (النوع 2)']];
+    var rest = [['gree', 0, 'بروتوكول Gree'], ['coolix', 0, 'بروتوكول Coolix (Midea R51)'], ['midea', 0, 'بروتوكول Midea'], ['lg', 1, 'بروتوكول LG (النوع 1)'], ['lg', 2, 'بروتوكول LG (النوع 2)'], ['mirage', 1, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 1)'], ['mirage', 2, 'بروتوكول Changhong / Mirage — ريموت KKG (النوع 2)']];
     var tail = [];
     rest.forEach(function (r) { if (!out.some(function (o) { return o.engine === r[0] && o.variant === r[1]; })) tail.push({ engine: r[0], variant: r[1], label: r[2], generic: true }); });
     return { first: out, tail: tail };
@@ -872,7 +882,7 @@
         if (!r) { r = { id: uid(), created: Date.now() }; S.remotes.push(r); }
         r.name = name; r.cat = c.k; r.brand = args.brand || ''; r.used = Date.now();
         if (cd.type === 'engine') {
-          r.kind = 'ac'; r.model = cd.e.engine === 'lg' ? 'LG ' + cd.e.variant : IR.AC[cd.e.engine].name;
+          r.kind = 'ac'; r.model = engLabel(cd.e.engine, cd.e.variant);
           r.ac = { engine: cd.e.engine, variant: cd.e.variant, state: acDefaultState() };
           delete r.buttons;
         } else if (cd.type === 'tab') {
@@ -1068,12 +1078,13 @@
     var e = IR.AC[r.ac.engine];
     var extras = [];
     if (r.ac.engine === 'gree') extras = [['swing', 'التأرجح', 'swing', 'cyan', 'toggle'], ['light', 'إضاءة الشاشة', 'light', 'yellow', 'toggle'], ['turbo', 'تيربو', 'bolt', 'amber', 'toggle']];
+    else if (r.ac.engine === 'mirage') extras = [['swing', 'التأرجح', 'swing', 'cyan', 'toggle'], ['turbo', 'تيربو', 'bolt', 'amber', 'toggle']];
     else if (e.extra) {
       if (e.extra.swing) extras.push(['swing', 'التأرجح', 'swing', 'cyan', 'code']);
       if (e.extra.swing_step) extras.push(['swing_step', 'اتجاه الهواء', 'swap', 'violet', 'code']);
       if (e.extra.light) extras.push(['light', 'إضاءة الشاشة', 'light', 'yellow', 'code']);
     }
-    return Promise.resolve({ min: e.min, max: e.max, step: 1, modes: e.modes, fans: e.fans, swings: [], name: e.name, extras: extras,
+    return Promise.resolve({ min: e.min, max: e.max, step: 1, modes: e.modes, fans: e.fans, swings: [], name: engLabel(r.ac.engine, r.ac.variant), extras: extras,
       send: function (state, extra) { var sg = IR.acSignal(r.ac.engine, r.ac.variant, state, extra); return transmit(extra === 'swing' || extra === 'light' ? sg : IR.twice(sg, 100000)); } });
   }
   function acSend(r, extra) { return acModel(r).then(function (m) { return m.send(r.ac.state, extra); }); }
@@ -1775,7 +1786,7 @@
       };
       if (e.c.indexOf('E:') === 0) {
         var q = e.c.split(':');
-        r.kind = 'ac'; r.model = q[1] === 'lg' ? 'LG ' + q[2] : IR.AC[q[1]].name;
+        r.kind = 'ac'; r.model = engLabel(q[1], +q[2]);
         r.ac = { engine: q[1], variant: +q[2], state: acDefaultState() };
         done(); return;
       }

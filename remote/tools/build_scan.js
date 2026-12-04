@@ -36,7 +36,9 @@ const ENGINE_BRANDS = {
   'gree:0': ['GREE', 'Tosot', 'Sinclair'],
   'coolix:0': ['Midea', 'Carrier', 'Electrolux', 'York', 'Beko', 'ZAMIL', 'Ballu', 'Timberk', 'Airmax', 'Ariston', 'Ferroli', 'Royal Clima'],
   'midea:0': ['Midea', 'Carrier', 'Comfee'],
-  'lg:1': ['LG'], 'lg:2': ['LG', 'Friedrich']
+  'lg:1': ['LG'], 'lg:2': ['LG', 'Friedrich'],
+  'mirage:1': ['Changhong', 'Mirage', 'Premier', 'Arrow', 'KColor', 'Starwind', 'Tronitechnik', 'Beko'],
+  'mirage:2': ['Changhong', 'Mirage', 'Maxell', 'Premier', 'Arrow', 'KColor', 'Starwind', 'Beko']
 };
 
 function bonus(group, brand) {

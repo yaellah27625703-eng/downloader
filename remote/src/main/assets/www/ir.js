@@ -334,12 +334,42 @@ var IR = (function () {
         var t = variant === 2 ? { hm: 3200, hs: 9850, m1: 560, s1: 1480, m0: 560, s0: 450 } : { hm: 8500, hs: 4250, m1: 550, s1: 1600, m0: 550, s0: 550 };
         return pdFrame(t, bits, 550);
       }
+    },
+    /* Changhong-made remotes (KKG9A-C1, KKG23B-C8, KKG29A-C1 ...) used by Changhong, Mirage, Premier, Arrow, KColor,
+       Starwind, Maxell, Tronitechnik and some Beko units. 120-bit LSB-first state message; layout and checksum follow
+       the protocol notes of IRremoteESP8266 (ir_Mirage). variant 1 = KKG29A-C1 family, 2 = KKG9A-C1 family. */
+    mirage: {
+      name: 'Changhong KKG', min: 16, max: 32,
+      names: { 1: 'Changhong / Mirage KKG (النوع 1)', 2: 'Changhong / Mirage KKG (النوع 2)' },
+      modes: ['cool', 'heat', 'dry', 'fan'], fans: ['auto', 'low', 'med', 'high'],
+      bytes: function (s, variant) {
+        var m = { heat: 1, cool: 2, dry: 3, fan: 5 }[s.mode] || 2;
+        var t = Math.min(32, Math.max(16, s.temp));
+        var b = [0x56, 0x5C + t, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        if (variant === 2) {
+          b[4] = (m << 4) | ({ auto: 0, high: 1, med: 2, low: 3 }[s.fan] || 0);
+          b[5] = (((s.swing ? 13 : 0) + (s.power ? 0 : 0x5F)) & 0x7F) << 1;
+          if (s.turbo && m === 2) b[7] = 0x08;
+          b[8] = 0x0C; b[10] = 0x0C;
+        } else {
+          b[4] = (m << 4) | ({ auto: 0, high: 1, low: 2, med: 3 }[s.fan] || 0);
+          b[5] = (s.swing ? 0x02 : 0) | (s.power ? 0 : 0xC0);
+          if (s.turbo) b[8] = 0x80;
+        }
+        var sum = 0;
+        for (var i = 0; i < 14; i++) sum += (b[i] >> 4) + (b[i] & 15);
+        b[14] = sum & 255;
+        return b;
+      },
+      frames: function (b) {
+        return pdFrame({ hm: 8360, hs: 4248, m1: 554, s1: 1592, m0: 554, s0: 545 }, bytesLSB(b), 554);
+      }
     }
   };
   /* "AC:engine[:variant]" + state -> transmit pattern */
   function acSignal(engine, variant, s, extraKey) {
     var e = AC[engine]; if (!e) return null;
-    var b = extraKey ? e.extra[extraKey] : e.bytes(s);
+    var b = extraKey ? (e.extra || {})[extraKey] : e.bytes(s, variant);
     if (!b) return null;
     return { freq: 38000, pattern: clamp(e.frames(b, variant)) };
   }
