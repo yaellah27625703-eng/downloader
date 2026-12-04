@@ -163,7 +163,15 @@
   /* TV brands with no stored remote: they open the automatic search through every known TV code */
   var TV_EXTRA = ['Startimes', 'Condor', 'Iris', 'Brandt', 'Enie', 'Raylan', 'Stream System', 'Bomare', 'Samix', 'Smart Technology', 'Tornado', 'Unionaire', 'Fresh', 'Nikai',
     'Wansa', 'Westpoint', 'Hoho', 'Echolink', 'Sinotec', 'Itel', 'Syinix', 'Infinix', 'Vitron', 'Bruhm', 'Nobel', 'Kiriazi', 'Supra', 'Shivaki', 'Skyworth', 'Vision Plus',
-    'Aftron', 'Sonar', 'Venus', 'Geepas', 'Super General', 'Ecostar', 'Weyon', 'Coocaa', 'Realme', 'OnePlus', 'Royal', 'JAC', 'Oscar', 'Polytron', 'Vu', 'Nasco', 'Jvc Smart'];
+    'Aftron', 'Sonar', 'Venus', 'Geepas', 'Super General', 'Ecostar', 'Weyon', 'Coocaa', 'Realme', 'OnePlus', 'Royal', 'JAC', 'Oscar', 'Polytron', 'Vu', 'Nasco', 'Jvc Smart',
+    /* Chinese brands and white-label makers */
+    'KTC', 'Redmi', 'Letv', 'LeEco', 'Kivi', 'Yasin', 'Moka', 'Prima', 'Panda', 'Sky', 'Smart', 'Starlight', 'Sonashi', 'Elekta', 'Impex', 'Olsenmark', 'Clikon',
+    'Krypton', 'Terim', 'Ikon', 'Wellmax', 'Smart Tech', 'Bontec', 'Hitech', 'Golden Tech', 'Star X', 'Eurostar', 'Kenstar', 'Dixon', 'MStar', 'Hisilicon', 'Realtek',
+    'Chinese TV', 'Smart TV Android', 'Generic LED TV', 'Haier Thermocool', 'Polystar', 'Scanfrost', 'Maxi', 'Nexus', 'Elcon', 'Sonacome', 'Gold Master', 'Geant TV',
+    /* second-tier international brands */
+    'Finlux', 'Element', 'Onn', 'Atyme', 'Avera', 'Curtis', 'Ematic', 'Coby', 'Naxa', 'Supersonic', 'Hanns-G', 'JTC', 'Kogan', 'Linsar', 'Cello', 'Digihome', 'Edenwood',
+    'Continental Edison', 'Essentielb', 'Listo', 'Qilive', 'Sunny', 'Navitech', 'Arielli', 'Yumatu', 'Dijitsu', 'Axen', 'Profilo', 'Regal', 'Woon', 'Sunny Smart', 'Nordmende Smart',
+    'Bauhn', 'Veon', 'Teac', 'Palsonic', 'Soniq', 'Hyundai Smart', 'Videocon', 'Onida', 'Micromax', 'Intex', 'Lloyd', 'Shinco', 'Weston', 'Iffalcon', 'Daiwa', 'Sanyo Smart'];
   var BRAND_MERGE = { 'star sat': 'starsat' };
   var RECEIVERS = ['STARSAT', 'STAR SAT', 'STARTRACK', 'GEANT', 'TIGER', 'STRONG', 'HUMAX', 'QMAX', 'SUPERMAX', 'TELESYSTEM', 'STARMAX', 'FERGUSON', 'TECHNISAT', 'DREAMBOX', 'VU+', 'ECHOSTAR', 'TOPFIELD', 'EDISION', 'OCTAGON', 'HOMECAST', 'DIGIQUEST', 'SKYMASTER', 'FREESKY', 'DISH NETWORK', 'DISH', 'SKY', 'COOLSAT', 'COOL SAT', 'DUOSAT', 'GOLDEN INTERSTAR', 'GOLDEN MEDIA', 'CANALSAT', 'TELESTAR', 'STARMAX', 'MAXX', 'GLOBALSAT'];
   var CATS = [
@@ -1478,6 +1486,12 @@
   function altCodes(r, k, name) {
     var f = famOf(r.buttons), cur = null;
     (r.buttons || []).forEach(function (b) { if (!cur && (k ? canon(b[0]) === k : norm(b[0]) === norm(name))) cur = b; });
+    if (r.sweep) return json('db/scan/nec_layout.json').then(function (L) {
+      var order = (k && L.g[k]) || [], seen = {}, list = [], curC = cur ? cur[1] : null;
+      for (var i = 0; i < 256; i++) order.push(i.toString(16).toUpperCase());
+      order.forEach(function (c) { var code = 'NEC:' + r.sweep.addr + ':' + c; if (seen[c] || code === curC) return; seen[c] = 1; list.push({ code: code, n: 0, same: true }); });
+      return { cur: cur, list: list };
+    });
     return famIndex().then(function (F) {
       var refs = f && F[f] ? F[f].slice(0, 80) : [], fids = [];
       refs.forEach(function (x) { if (fids.indexOf(x[0]) < 0) fids.push(x[0]); });
@@ -1551,7 +1565,7 @@
         var tb = h('button', { 'class': 'testbtn', html: ic('beam') + '<span>البديل ' + (i + 1) + ' من ' + list.length + '</span>' });
         tb.addEventListener('click', function () { sendCode(alt.code); tested = true; });
         box.appendChild(tb);
-        box.appendChild(h('p', { 'class': 'note', style: 'text-align:center', text: (alt.same ? 'من عائلة جهازك نفسه' : 'من موديلات العلامة نفسها') + ' · مستخدم في ' + alt.n + (alt.n === 1 ? ' موديل' : ' موديلات') }));
+        box.appendChild(h('p', { 'class': 'note', style: 'text-align:center', text: (r.sweep ? 'كود من عنوان ريموتك نفسه' : (alt.same ? 'من عائلة جهازك نفسه' : 'من موديلات العلامة نفسها') + ' · مستخدم في ' + alt.n + (alt.n === 1 ? ' موديل' : ' موديلات')) }));
         box.appendChild(h('div', { 'class': 'q' }, [
           h('button', { 'class': 'btn ghost', html: 'لم يعمل، التالي ' + ic('fwd'), onclick: function () { i = (i + 1) % list.length; draw(); } }),
           h('button', { 'class': 'btn okb', html: ic('check') + 'يعمل، احفظه', onclick: function () { keep(alt.code); } })
@@ -1684,11 +1698,12 @@
     }
     function plan(from) {
       var out = [], f = null, ms = 0, i = from, list = st.list;
-      while (i < list.length && out.length < P1.n) {
+      var sw = list[from] && list[from].sw, lim = sw ? 8 : P1.n, msLim = sw ? 1000 : P1.ms;   /* short NEC frames: more per burst */
+      while (i < list.length && out.length < lim) {
         var sg = scanSig(list[i]);
         if (!sg) { i++; continue; }
         var fc = Math.round(sg.freq / 1000), d = IR.duration(sg) / 1000;
-        if (out.length && (fc !== f || ms + d + GAP / 1000 > P1.ms)) break;
+        if (out.length && (fc !== f || ms + d + GAP / 1000 > msLim)) break;
         if (!out.length) f = fc;
         out.push(list[i]); ms += d + (out.length > 1 ? GAP / 1000 : 0); i++;
       }
@@ -1740,12 +1755,29 @@
         ctl.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', html: ic('list') + 'اختيار العلامة يدويًا', onclick: function () { replace(viewBrands, { cat: a.cat }); } }));
         return;
       }
+      if (!st.sweep && (mode === 'tv_pwr' || mode === 'tv_vol')) {
+        now.innerHTML = 'جرّبنا كل الأكواد المعروفة لهذا النوع.';
+        ctl.appendChild(h('p', { 'class': 'note', style: 'text-align:center', text: 'تلفازك غالبًا من العلامات الصينية الاقتصادية التي لا يوجد ريموتها في أي قاعدة. تابع بالبحث الشامل: يجرّب كل عناوين ريموتات NEC الصينية مع أشهر أكواد ' + (mode === 'tv_pwr' ? 'التشغيل' : 'رفع الصوت') + ' (نحو 10 دقائق، ويمكنك الإيقاف في أي وقت).' }));
+        ctl.appendChild(h('button', { 'class': 'btn pri', style: 'width:100%', html: ic('target') + 'البحث الشامل للتلفزيونات الصينية', onclick: goSweep }));
+        ctl.appendChild(h('button', { 'class': 'btn ghost mt', style: 'width:100%', html: ic('list') + 'اختيار العلامة يدويًا', onclick: function () { replace(viewBrands, { cat: a.cat }); } }));
+        return;
+      }
       now.innerHTML = 'جرّبنا كل الأكواد المعروفة لهذا النوع.';
       ctl.appendChild(h('p', { 'class': 'note', text: 'إذا لم يستجب الجهاز: اقترب منه، وتأكد أن الهاتف فيه منفذ أشعة وأن الجهاز موصول بالكهرباء، ثم أعد البحث. أو اختر العلامة بنفسك.' }));
       ctl.appendChild(h('div', { 'class': 'row' }, [
         h('button', { 'class': 'btn pri', html: ic('restore') + 'إعادة البحث', onclick: function () { st.i = 0; st.hist = []; st.phase = 'scan'; st.running = true; scanControls(); loop(); } }),
         h('button', { 'class': 'btn ghost', html: ic('list') + 'اختيار العلامة', onclick: function () { replace(viewBrands, { cat: a.cat }); } })
       ]));
+    }
+    function goSweep() {
+      ctl.innerHTML = '<p class="note" style="text-align:center">جارٍ التحضير…</p>';
+      json('db/scan/' + mode + '_nec.json').then(function (d) {
+        if (st.phase === 'gone') return;
+        st.list = st.list.concat(d.list); st.sweep = true;
+        st.phase = 'scan'; st.running = true;
+        layout(); paint(null); scanControls(); loop();
+        toast('البحث الشامل: ' + d.list.length + ' كودًا');
+      }).catch(function () { toast('تعذّر تحميل البحث الشامل'); });
     }
     function goDeep() {
       ctl.innerHTML = '<p class="note" style="text-align:center">جارٍ تحميل القاعدة الكاملة…</p>';
@@ -1847,7 +1879,7 @@
       box.appendChild(h('div', { 'class': 'foundcard' }, [
         h('div', { 'class': 'foundart', html: ART.svg(a.art, 86) + '<span class="badge">' + ic('check') + '</span>' }),
         h('h2', { text: 'تم التعرّف على جهازك!' }),
-        h('p', { 'class': 'note', text: (e.c.indexOf('E:') === 0 || (e.r || []).some(function (r) { return typeof r === 'string'; })) ? 'ريموت بتحكم كامل في الحرارة والوضع والمروحة، يعمل مع:' : 'هذا الكود مستخدم في ' + models(Math.max(1, e.n)) + ' من:' })
+        h('p', { 'class': 'note', text: e.sw ? 'كود ريموت صيني عام (NEC، العنوان ' + e.c.split(':')[1] + '). سنكوّن لك ريموتًا كاملًا بأكثر الأزرار شيوعًا لهذا العنوان، وأي زر لا يعمل تصلحه بالضغط المطوّل عليه.' : (e.c.indexOf('E:') === 0 || (e.r || []).some(function (r) { return typeof r === 'string'; })) ? 'ريموت بتحكم كامل في الحرارة والوضع والمروحة، يعمل مع:' : 'هذا الكود مستخدم في ' + models(Math.max(1, e.n)) + ' من:' })
       ]));
       var chips = h('div', { 'class': 'chips', style: 'justify-content:center' });
       brands.slice(0, 8).forEach(function (b) { chips.appendChild(h('span', { 'class': 'chip bchip', html: ART.avatar(b, 24) + esc(b) })); });
@@ -1906,6 +1938,24 @@
         r.kind = 'ac'; r.model = engLabel(q[1], +q[2]);
         r.ac = { engine: q[1], variant: +q[2], state: acDefaultState() };
         done(); return;
+      }
+      if (e.sw) {
+        var mm = /^NEC:([0-9A-F]+):([0-9A-F]+)$/i.exec(e.c), addr = mm[1], cmd = mm[2];
+        json('db/scan/nec_layout.json').then(function (L) {
+          var given = (mode === 'tv_pwr' ? L.p : L.v)[cmd] || {}, used = {}, bs = [];
+          used[cmd] = 1; bs.push([mode === 'tv_pwr' ? 'Power' : 'Vol_up', e.c]);
+          var anchorKey = mode === 'tv_pwr' ? 'power' : 'vol_up';
+          ['power', 'vol_up', 'vol_dn', 'mute', 'ch_up', 'ch_dn', 'input', 'menu', 'ok', 'up', 'down', 'left', 'right', 'back', 'home', 'exit', 'info',
+            'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd0'].forEach(function (k) {
+            if (k === anchorKey) return;
+            var c = ((given[k] || []).concat(L.g[k] || [])).filter(function (x) { return !used[x]; })[0];
+            if (!c) return; used[c] = 1; bs.push([stdName(k), 'NEC:' + addr + ':' + c]);
+          });
+          r.kind = 'tv'; r.buttons = bs; r.model = 'NEC ' + addr + ' (أزرار تقريبية)'; r.sweep = { addr: addr };
+          done();
+          toast('جرّب الأزرار، وأي زر لا يعمل اضغطه مطوّلًا لإصلاحه');
+        }).catch(function () { toast('تعذّر تحميل الريموت'); });
+        return;
       }
       var tref = (e.r || []).filter(function (x) { return typeof x === 'string' && x.indexOf('T:') === 0; })[0];
       if (tref && e.c.indexOf('S:') === 0 && isAc) {

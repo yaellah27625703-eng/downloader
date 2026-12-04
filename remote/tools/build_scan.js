@@ -197,3 +197,53 @@ function keyOfPattern(p) {
   for (let k = 0; k < spaces.length; k++) out += (marks[k] > 1.6 * mm ? 2 : 0) + (spaces[k] > 1.6 * ms ? 1 : 0);
   return out;
 }
+
+/* NEC sweep for unknown (mostly Chinese, white-label) TVs: their remotes are nearly always 8-bit NEC, but with an
+   address that no stored remote uses. So try every address with the power / volume-up commands that NEC TV remotes
+   use most, after the deep lists (<mode>_nec.json). nec_layout.json keeps, for NEC TV remotes, which command each
+   key usually has (overall, and given the power or volume-up command), to build a likely full remote once the
+   address is known. */
+{
+  const tvFiles = [];
+  for (const cn of ['TVs', 'SmartIR_TV', 'Monitors']) for (const r of index.cats[cn] || []) tvFiles.push(r[1]);
+  const necRe = /^NEC:([0-9A-F]+):([0-9A-F]+)$/i;
+  const cnt = { power: {}, vol_up: {} }, glob = {}, byP = {}, byV = {};
+  const inc = (o, k, c) => { o[k] = o[k] || {}; o[k][c] = (o[k][c] || 0) + 1; };
+  for (const fid of tvFiles) for (const m of brandFile(fid)) {
+    const keys = {};
+    for (const b of m[1]) { const k = IR.canon(b[0]); const x = necRe.exec(b[1]); if (k && x && !keys[k]) keys[k] = [x[1].toUpperCase(), x[2].toUpperCase()]; }
+    const anchor = keys.power || keys.vol_up; if (!anchor) continue;
+    const addr = anchor[0];
+    const P = keys.power && keys.power[0] === addr ? keys.power[1] : null, V = keys.vol_up && keys.vol_up[0] === addr ? keys.vol_up[1] : null;
+    if (P) cnt.power[P] = (cnt.power[P] || 0) + 1;
+    if (V) cnt.vol_up[V] = (cnt.vol_up[V] || 0) + 1;
+    for (const k in keys) {
+      if (keys[k][0] !== addr) continue;
+      const c = keys[k][1];
+      inc(glob, k, c);
+      if (P) { byP[P] = byP[P] || {}; inc(byP[P], k, c); }
+      if (V) { byV[V] = byV[V] || {}; inc(byV[V], k, c); }
+    }
+  }
+  const top = (o, n) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
+  const lay = o => { const r = {}; for (const k in o) r[k] = top(o[k], 12); return r; };
+  const layout = { g: lay(glob), p: {}, v: {} };
+  for (const P in byP) layout.p[P] = lay(byP[P]);
+  for (const V in byV) layout.v[V] = lay(byV[V]);
+  fs.writeFileSync(path.join(db, 'scan', 'nec_layout.json'), JSON.stringify(layout));
+  const sweepSummary = [];
+  for (const [mode, key, n] of [['tv_pwr', 'power', 10], ['tv_vol', 'vol_up', 8]]) {
+    const have = new Set();
+    for (const f of [mode + '.json', mode + '_all.json']) for (const e of JSON.parse(fs.readFileSync(path.join(db, 'scan', f), 'utf8')).list) {
+      const x = necRe.exec(e.c); if (x) have.add(parseInt(x[1], 16) + ':' + parseInt(x[2], 16));
+    }
+    const cmds = top(cnt[key], n), list = [];
+    for (const c of cmds) for (let a = 0; a < 256; a++) {
+      if (have.has(a + ':' + parseInt(c, 16))) continue;
+      list.push({ c: 'NEC:' + a.toString(16).toUpperCase() + ':' + c, w: 0, b: [], n: 0, r: [], sw: 1 });
+    }
+    fs.writeFileSync(path.join(db, 'scan', mode + '_nec.json'), JSON.stringify({ v: 1, mode: mode + '_nec', list }));
+    sweepSummary.push(mode + '_nec:' + list.length + ' (' + cmds.join(',') + ')');
+  }
+  console.log('nec sweep', sweepSummary.join(' '));
+}
