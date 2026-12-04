@@ -26,8 +26,15 @@
       var s = localStorage.getItem('vr:' + k); return s ? JSON.parse(s) : null;
     } catch (e) { return null; }
   }
+  var BRAND_NAME = { 'STARSAT': 'StarSat', 'STARTRACK': 'Star Track', 'STAR SAT': 'StarSat' };
+  var BRAND_AR = { starsat: 'ستار سات ستارسات', 'star track': 'ستار تراك ستارتراك', startrack: 'ستار تراك ستارتراك', samsung: 'سامسونج', lg: 'ال جي', sony: 'سوني',
+    tcl: 'تي سي ال', hisense: 'هايسنس', haier: 'هاير', xiaomi: 'شاومي', toshiba: 'توشيبا', philips: 'فيليبس', panasonic: 'باناسونيك', sharp: 'شارب', condor: 'كوندور',
+    startimes: 'ستار تايمز', tornado: 'تورنيدو', unionaire: 'يونيون اير', geant: 'جيون جيانت', tiger: 'تايجر', echolink: 'ايكولينك', nikai: 'نيكاي', 'super general': 'سوبر جنرال',
+    hitachi: 'هيتاشي', akai: 'اكاي', daewoo: 'دايو', konka: 'كونكا', skyworth: 'سكاي ورث', changhong: 'تشانغهونغ', vestel: 'فيستل', beko: 'بيكو', grundig: 'جروندج', telefunken: 'تليفونكن' };
+  function brandMatch(name, t) { var k = name.toLowerCase(); return k.indexOf(t) >= 0 || (niceBrand(name).toLowerCase().indexOf(t) >= 0) || ((BRAND_AR[k] || '').indexOf(t) >= 0); }
   function niceBrand(b) {
     if (!b) return '';
+    if (BRAND_NAME[b]) return BRAND_NAME[b];
     if (b !== b.toUpperCase() || b.length <= 4 || /\d/.test(b)) return b;
     return b.toLowerCase().replace(/(^|[\s\-+&\/])([a-z])/g, function (m, a, c) { return a + c.toUpperCase(); });
   }
@@ -144,9 +151,23 @@
   applyTheme();
 
   /* ---------------- categories ---------------- */
-  var RECEIVERS = ['STARSAT', 'GEANT', 'TIGER', 'STRONG', 'HUMAX', 'QMAX', 'SUPERMAX', 'TELESYSTEM', 'STARMAX', 'FERGUSON', 'TECHNISAT', 'DREAMBOX', 'VU+', 'ECHOSTAR', 'TOPFIELD', 'EDISION', 'OCTAGON', 'HOMECAST', 'DIGIQUEST', 'SKYMASTER', 'FREESKY', 'DISH NETWORK', 'DISH', 'SKY', 'COOLSAT', 'COOL SAT', 'DUOSAT', 'GOLDEN INTERSTAR', 'GOLDEN MEDIA', 'CANALSAT', 'TELESTAR', 'STARMAX', 'MAXX', 'GLOBALSAT'];
+  /* TV makers whose codes sit only in the converted database (any device type of that brand) */
+  var TV_CONV = ['STARSAT', 'STAR SAT', 'STARTRACK', 'GEANT', 'TIGER', 'STRONG', 'AIWA', 'AKIRA', 'AMSTRAD', 'APEX', 'ARISTONA', 'AUDIOSONIC', 'AUDIOVOX', 'BAUHN', 'BBK', 'BEKO',
+    'BLAUPUNKT', 'BPL', 'BROKSONIC', 'BUSH', 'CCE', 'CHANGHONG', 'CRAIG', 'CURTIS MATHES', 'DAEWOO', 'DANTAX', 'DENVER', 'DIGIHOME', 'DUAL', 'DURABRAND', 'DYNEX', 'DYON',
+    'ELECTROHOME', 'ELENBERG', 'EMERSON', 'FERGUSON', 'FIRSTLINE', 'FISHER', 'FUNAI', 'GE', 'GENERAL ELECTRIC', 'GOLDMASTER', 'GOLDSTAR', 'GOODMANS', 'GPX', 'GRADIENTE',
+    'GRANDIN', 'GRUNDIG', 'HANNSPREE', 'HANTAREX', 'HYUNDAI', 'ILIVE', 'IMPERIAL', 'INSIGNIA', 'ITT', 'KENDO', 'KONKA', 'LENCO', 'LOEWE', 'LOGIK', 'LUXOR', 'MAGNASONIC',
+    'MAGNAVOX', 'MEDION', 'MEMOREX', 'METZ', 'MITSUBISHI', 'MIVAR', 'NATIONAL', 'NEC', 'NEO', 'NOKIA', 'NORCENT', 'NORDMENDE', 'OKI', 'OLEVIA', 'ONIDA', 'ORION', 'PALSONIC',
+    'PHILCO', 'POLAROID', 'PROSCAN', 'PROTON', 'QUASAR', 'RCA', 'ROADSTAR', 'SABA', 'SALORA', 'SANSUI', 'SANYO', 'SCEPTRE', 'SCHAUB-LORENZ', 'SCHNEIDER', 'SEG', 'SEIKI',
+    'SELECO', 'SIEMENS', 'SINUDYNE', 'SUNBRITETV', 'SVA', 'SYLVANIA', 'SYMPHONIC', 'TECHNIKA', 'TEVION', 'UNITED', 'UNIVERSUM', 'VESTEL', 'VIDEOCON', 'VIORE', 'WESTINGHOUSE',
+    'YAMADA', 'ZENITH'];
+  /* TV brands with no stored remote: they open the automatic search through every known TV code */
+  var TV_EXTRA = ['Startimes', 'Condor', 'Iris', 'Brandt', 'Enie', 'Raylan', 'Stream System', 'Bomare', 'Samix', 'Smart Technology', 'Tornado', 'Unionaire', 'Fresh', 'Nikai',
+    'Wansa', 'Westpoint', 'Hoho', 'Echolink', 'Sinotec', 'Itel', 'Syinix', 'Infinix', 'Vitron', 'Bruhm', 'Nobel', 'Kiriazi', 'Supra', 'Shivaki', 'Skyworth', 'Vision Plus',
+    'Aftron', 'Sonar', 'Venus', 'Geepas', 'Super General', 'Ecostar', 'Weyon', 'Coocaa', 'Realme', 'OnePlus', 'Royal', 'JAC', 'Oscar', 'Polytron', 'Vu', 'Nasco', 'Jvc Smart'];
+  var BRAND_MERGE = { 'star sat': 'starsat' };
+  var RECEIVERS = ['STARSAT', 'STAR SAT', 'STARTRACK', 'GEANT', 'TIGER', 'STRONG', 'HUMAX', 'QMAX', 'SUPERMAX', 'TELESYSTEM', 'STARMAX', 'FERGUSON', 'TECHNISAT', 'DREAMBOX', 'VU+', 'ECHOSTAR', 'TOPFIELD', 'EDISION', 'OCTAGON', 'HOMECAST', 'DIGIQUEST', 'SKYMASTER', 'FREESKY', 'DISH NETWORK', 'DISH', 'SKY', 'COOLSAT', 'COOL SAT', 'DUOSAT', 'GOLDEN INTERSTAR', 'GOLDEN MEDIA', 'CANALSAT', 'TELESTAR', 'STARMAX', 'MAXX', 'GLOBALSAT'];
   var CATS = [
-    { k: 'tv', ar: 'تلفاز', ic: 'tv', kind: 'tv', cats: ['TVs', 'Monitors', 'Touchscreen_Displays', 'SmartIR_TV'], conv: 'same', pop: ['Samsung', 'LG', 'TCL', 'Hisense', 'Sony', 'Haier', 'Xiaomi', 'Toshiba', 'Philips', 'Panasonic', 'Sharp', 'Hitachi', 'JVC', 'Akai', 'Daewoo', 'Thomson', 'Grundig', 'Telefunken', 'Strong'] },
+    { k: 'tv', ar: 'تلفاز', ic: 'tv', kind: 'tv', cats: ['TVs', 'Monitors', 'Touchscreen_Displays', 'SmartIR_TV'], conv: 'same', extraConv: TV_CONV, extra: TV_EXTRA, pop: ['Samsung', 'LG', 'STARSAT', 'STARTRACK', 'TCL', 'Hisense', 'Sony', 'Haier', 'Xiaomi', 'Toshiba', 'Philips', 'Panasonic', 'Sharp', 'Hitachi', 'JVC', 'Akai', 'Daewoo', 'Thomson', 'Grundig', 'Telefunken', 'Strong'] },
     { k: 'ac', ar: 'مكيف', ic: 'ac', kind: 'ac', cats: ['ACs'], conv: 'same', extraConv: ['ZAMIL'], pop: ['GREE', 'Midea', 'LG', 'Samsung', 'TCL', 'Haier', 'Hisense', 'Carrier', 'Tornado', 'Unionaire', 'Daikin', 'Toshiba', 'Panasonic', 'Sharp', 'Mitsubishi Electric', 'Fujitsu', 'Hitachi', 'AUX', 'Chigo', 'Kelvinator', 'Electra', 'Beko', 'York', 'ZAMIL', 'Electrolux', 'Hyundai', 'Whirlpool', 'Tosot', 'Sinclair', 'Airwell', 'Changhong', 'Mirage', 'Premier', 'Arrow', 'KColor', 'Starwind'] },
     { k: 'rcv', ar: 'رسيفر', ic: 'rcv', kind: 'tv', cats: ['Cable_Boxes', 'DVB-T', 'TV_Tuner'], extraConv: RECEIVERS, pop: ['STARSAT', 'GEANT', 'TIGER', 'STRONG', 'HUMAX', 'TELESYSTEM', 'TECHNISAT', 'QMAX', 'SUPERMAX', 'STARMAX'] },
     { k: 'box', ar: 'تي في بوكس', ic: 'box', kind: 'tv', cats: ['Streaming_Devices', 'Multimedia'], pop: ['Xiaomi', 'Android', 'Amazon', 'Apple', 'Roku', 'Nvidia'] },
@@ -216,6 +237,15 @@
       if (c.conv === 'same') out.slice().forEach(function (b) { var r = convBy[b.name.toLowerCase()]; if (r) { b.conv.push(r[1]); b.n += r[2]; } });
       (c.extraConv || []).forEach(function (nm) { var r = convBy[nm.toLowerCase()]; if (r && !map[nm.toLowerCase()]) add(r[0], r[1], r[2], true); });
     }
+    Object.keys(BRAND_MERGE).forEach(function (from) {
+      var a = map[from], b = map[BRAND_MERGE[from]];
+      if (a && b) { b.files = b.files.concat(a.files); b.conv = b.conv.concat(a.conv); b.n += a.n; out.splice(out.indexOf(a), 1); delete map[from]; }
+    });
+    (c.extra || []).forEach(function (nm) {
+      var key = nm.toLowerCase();
+      if (!map[key]) { map[key] = { name: nm, files: [], conv: [], n: 0, auto: true }; out.push(map[key]); }
+    });
+    if (c.k === 'tv') out.forEach(function (b) { b.scanOffer = true; });
     out.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
     return out;
   }
@@ -660,11 +690,21 @@
     var q = h('input', { type: 'search', placeholder: 'ابحث عن العلامة…', autocomplete: 'off' });
     main.appendChild(h('div', { 'class': 'search' }, [q, h('span', { html: ic('search') })]));
     var box = h('div'); main.appendChild(box);
-    function go(b) { show(viewMatch, { cat: c.k, brand: b.name, files: b.files, conv: b.conv, tabs: b.tabs }); }
+    function go(b) {
+      var a = AUTO_OF[c.k] && autoCat(AUTO_OF[c.k]);
+      if (b.auto && a) { pickMode(a, { brand: b.name, deep: true }); return; }
+      if (c.k === 'tv' && a && !b.files.length) {   /* only codes from other devices of this brand: offer the full TV search too */
+        var l = h('div', { 'class': 'list' }, [
+          li('tile:list:blue', 'ريموتات ' + niceBrand(b.name) + ' المحفوظة', b.n + ' ريموت من أجهزة هذه العلامة', null, function () { closeSheet(); show(viewMatch, { cat: c.k, brand: b.name, files: b.files, conv: b.conv, tabs: b.tabs }); }),
+          li('tile:target:violet', 'البحث التلقائي في كل أكواد التلفزيونات', 'الأنسب إذا كان تلفازك من علامة إقليمية أو صينية', null, function () { closeSheet(); pickMode(a, { brand: b.name, deep: true }); })]);
+        openSheet(niceBrand(b.name), l); return;
+      }
+      show(viewMatch, { cat: c.k, brand: b.name, files: b.files, conv: b.conv, tabs: b.tabs });
+    }
     function draw() {
       box.innerHTML = '';
       var t = q.value.trim().toLowerCase();
-      var shown = all.filter(function (b) { return !t || b.name.toLowerCase().indexOf(t) >= 0; });
+      var shown = all.filter(function (b) { return !t || brandMatch(b.name, t); });
       if (!t && c.pop.length) {
         var pops = [];
         c.pop.forEach(function (p) { all.forEach(function (b) { if (b.name.toLowerCase() === p.toLowerCase() && pops.indexOf(b) < 0) pops.push(b); }); });
@@ -674,6 +714,10 @@
           pops.forEach(function (b) { ch.appendChild(h('button', { 'class': 'chip bchip', html: ART.avatar(niceBrand(b.name), 24) + esc(niceBrand(b.name)), onclick: function () { go(b); } })); });
           box.appendChild(ch);
         }
+      }
+      if (c.k === 'tv' && !t) {
+        box.appendChild(h('div', { 'class': 'sec', html: '<span>لا تعرف العلامة أو لم تجدها؟</span>' }));
+        box.appendChild(h('div', { 'class': 'list' }, [li('art:tv', 'تلفاز آخر — البحث التلقائي', 'يجرّب كل أكواد التلفزيونات المعروفة من كل العلامات حتى يستجيب تلفازك', null, function () { pickMode(autoCat('tv'), { deep: true }); })]));
       }
       if (c.k === 'ac' && !t) {
         box.appendChild(h('div', { 'class': 'sec', html: '<span>لا تعرف العلامة أو لم تجدها؟</span>' }));
@@ -686,7 +730,7 @@
         var L = b.name.charAt(0).toUpperCase();
         if (!/[A-Z]/.test(L)) L = '#';
         if (!t && L !== last) { if (list.childNodes.length) { frag.appendChild(list); list = h('div', { 'class': 'list' }); } frag.appendChild(h('div', { 'class': 'letter', text: L })); last = L; }
-        list.appendChild(li('av:' + niceBrand(b.name), niceBrand(b.name), null, b.n + ' ريموت', function () { go(b); }));
+        list.appendChild(li('av:' + niceBrand(b.name), niceBrand(b.name), null, b.auto ? 'بحث تلقائي' : b.n + ' ريموت', function () { go(b); }));
         count++;
       });
       if (list.childNodes.length) frag.appendChild(list);
@@ -780,7 +824,11 @@
       var tabs = args.only ? [] : (args.tabs || []).map(function (t) { return { type: 'tab', key: t[0], model: t[1] || 'Unknown', label: (t[1] && t[1] !== 'Unknown' ? t[1] : niceBrand(args.brand)) }; });
       cands = engines.concat(tabs, models);
       if (isAc && !args.only) eng.tail.forEach(function (e) { cands.push({ type: 'engine', e: e, label: e.label, generic: true }); });
-      if (!cands.length) { wrap.innerHTML = ''; wrap.appendChild(h('p', { 'class': 'note mt2', text: 'لا توجد ريموتات قابلة للإرسال لهذه العلامة. جرّب القاعدة الموسّعة أو استيراد ملف.' })); return; }
+      if (!cands.length) {
+        wrap.innerHTML = ''; wrap.appendChild(h('p', { 'class': 'note mt2', text: 'لا توجد ريموتات قابلة للإرسال لهذه العلامة.' }));
+        if (AUTO_OF[c.k]) wrap.appendChild(h('div', { 'class': 'list mt' }, [li('tile:target:violet', 'البحث التلقائي في كل الأكواد', 'يجرّب كل الأكواد المعروفة من كل العلامات', null, function () { pickMode(autoCat(AUTO_OF[c.k]), { brand: args.brand, deep: true }); })]));
+        return;
+      }
       wizard(wrap, c, args, cands, entry);
     }).catch(function (e) { wrap.innerHTML = ''; wrap.appendChild(h('p', { 'class': 'note', text: 'تعذّر تحميل البيانات: ' + e.message })); });
   }
@@ -1553,10 +1601,11 @@
     ]));
     main.appendChild(h('div', { 'class': 'list mt' }, [li('tile:wifi:sky', 'تلفاز ذكي متصل بالواي فاي؟', 'نجده باسمه وموديله على شبكتك', null, function () { show(viewNet); })]));
   }
-  function pickMode(a) {
-    if (a.modes.length === 1) { show(viewScan, { k: a.k, mode: a.modes[0][0] }); return; }
+  function pickMode(a, more) {
+    function go(mode) { var o = { k: a.k, mode: mode }; if (more) for (var x in more) o[x] = more[x]; show(viewScan, o); }
+    if (a.modes.length === 1) { go(a.modes[0][0]); return; }
     var l = h('div', { 'class': 'list' });
-    a.modes.forEach(function (m) { l.appendChild(li('tile:' + m[3] + ':' + m[4], m[1], m[2], null, function () { closeSheet(); show(viewScan, { k: a.k, mode: m[0] }); })); });
+    a.modes.forEach(function (m) { l.appendChild(li('tile:' + m[3] + ':' + m[4], m[1], m[2], null, function () { closeSheet(); go(m[0]); })); });
     openSheet('حالة ' + (THE[a.k] || a.ar) + ' الآن', l);
   }
   function scanSig(e) {
@@ -1859,6 +1908,13 @@
       if (st.phase === 'gone') return;
       st.list = d.list.filter(function (e) { return e.c.indexOf('E:') === 0 || IR.supported(e.c); });
       if (args.deep) return json('db/scan/' + mode + '_all.json').then(function (d2) { st.list = st.list.concat(d2.list.filter(function (e) { return IR.supported(e.c); })); st.deep = true; return d; });
+      return d;
+    }).then(function (d) {
+      if (args.brand && st.list) {   /* codes already seen on this brand go first */
+        var bk = args.brand.toLowerCase(), mine = [], rest = [];
+        st.list.forEach(function (e) { ((e.b || []).some(function (x) { return x.toLowerCase() === bk; }) ? mine : rest).push(e); });
+        st.list = mine.concat(rest);
+      }
       return d;
     }).then(function () {
       if (st.phase === 'gone') return;
