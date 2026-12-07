@@ -20,7 +20,9 @@ class CountResult(
     val vertical: Boolean,
     val period: Float,
     /** 0..1 */
-    val confidence: Float
+    val confidence: Float,
+    /** for choosing between the two directions: real-looking separators times how many packets they explain */
+    val quality: Float = confidence
 )
 
 private class Band(
@@ -68,16 +70,37 @@ object LensCounter {
         } finally { outer.shutdown() }
     }
 
+    /**
+     * How sharp the photo is: strongest edges of the photo against the same photo blurred by 3 px.
+     * About 3.5 to 6 for a sharp photo, under 1.8 for a blurred one.
+     */
+    fun sharpness(gray: FloatArray, w: Int, h: Int): Float {
+        fun p99(a: FloatArray): Float {
+            val hist = IntArray(512)
+            var n = 0
+            for (y in 0 until h - 1) for (x in 0 until w - 1) {
+                val i = y * w + x
+                val gx = a[i + 1] - a[i]; val gy = a[i + w] - a[i]
+                hist[min(511, (sqrt(gx * gx + gy * gy) * 2f).toInt())]++; n++
+            }
+            var c = 0; val t = (n * 0.99f).toInt()
+            for (k in 0 until 512) { c += hist[k]; if (c >= t) return k / 2f + 0.25f }
+            return 255f
+        }
+        val b = gauss(gray, w, h, 3f)
+        return p99(gray) / max(0.5f, p99(b))
+    }
+
     /** Of the two directions, the one whose separators look most like real packet edges (a row has at least 3). */
     private fun pick(out: List<CountResult>): CountResult? {
         val rows = out.filter { it.count >= 3 }
-        return (rows.ifEmpty { out }).maxByOrNull { it.confidence * (1f + 0.15f * ln(1.0 + it.count).toFloat()) }
+        return (rows.ifEmpty { out }).maxByOrNull { it.quality }
     }
 
     private fun runOrient(g: FloatArray, w: Int, h: Int, roi: Box?, transposed: Boolean, hint: Int = 0): CountResult? {
         val G = gradX(g, w, h)
         val E = edgeMap(G)
-        val box0 = roi?.clip(w, h) ?: autoBox(E, w, h) ?: return null
+        val box0 = roi?.clip(w, h) ?: autoBox(E, G, w, h) ?: return null
         if (box0.w < 20 || box0.h < 4) return null
         var (best, conf) = vote(E, w, h, box0, G, g, hint) ?: return null
         var box = box0
@@ -108,13 +131,15 @@ object LensCounter {
             min(box.r, (s.last() + best.pAt(s.last()) / 2).toInt() + 1), box.b
         )
         // how much the separators look like real packet edges along their whole length (clutter does not)
-        conf *= 0.4f + 0.6f * coherence(G, w, best)
-        return if (!transposed) CountResult(pts.size, pts, segs, shown, true, P, conf)
+        val coh = coherence(G, w, best)
+        val quality = coh * ln(1f + pts.size) * sqrt(max(0f, conf))
+        conf *= 0.4f + 0.6f * coh
+        return if (!transposed) CountResult(pts.size, pts, segs, shown, true, P, conf, quality)
         else CountResult(
             pts.size,
             pts.map { floatArrayOf(it[1], it[0]) },
             segs.map { floatArrayOf(it[1], it[0], it[3], it[2]) },
-            Box(shown.t, shown.l, shown.b, shown.r), false, P, conf
+            Box(shown.t, shown.l, shown.b, shown.r), false, P, conf, quality
         )
     }
 
@@ -131,7 +156,7 @@ object LensCounter {
         // two independent readings per sub-band: how much of each line is edge, and the median edge strength along it
         val jobs = ArrayList<java.util.concurrent.Callable<Band?>>()
         for (sp in spans) for (raw in 0..1) jobs += java.util.concurrent.Callable {
-            analyze(G, w, h, box.l, box.r, sp[0], sp[1], if (raw == 1) Graw else null, hint)?.takeIf { it.seps.size >= 2 }?.also {
+            analyze(G, w, h, box.l, box.r, sp[0], sp[1], if (raw == 1) Graw else null, hint, g)?.takeIf { it.seps.size >= 2 }?.also {
                 trimEnds(Graw, w, h, it); fixEnds(g, Graw, w, h, it)
             }
         }
@@ -143,6 +168,49 @@ object LensCounter {
         val best = win.value.maxByOrNull { it.strength }!!
         val agree = win.value.size.toFloat() / res.size
         return best to (best.strength * (0.55f + 0.45f * agree)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Normalized cross-correlation of the profiles with the average look of the separators found so far
+     * (edge strength and brightness in a window of about one packet width). 1 = looks exactly like a separator.
+     */
+    private fun selfMatch(p: FloatArray, pg: FloatArray, seps: FloatArray, P: Float): FloatArray? {
+        val n = p.size
+        val hw = max(3, (0.45f * P).roundToInt())
+        val L = 2 * hw + 1
+        fun std(a: FloatArray): Float { val m = a.average(); var v = 0.0; for (x in a) v += (x - m) * (x - m); return sqrt(v / a.size).toFloat() }
+        val se = max(1e-6f, std(p)); val sg = max(1e-6f, std(pg))
+        val te = FloatArray(L); val tg = FloatArray(L)
+        var cnt = 0
+        for (i in 1 until seps.size - 1) {
+            val c = seps[i].roundToInt()
+            if (c - hw < 0 || c + hw >= n) continue
+            var me = 0f; var mg = 0f
+            for (j in -hw..hw) { me += p[c + j]; mg += pg[c + j] }
+            me /= L; mg /= L
+            for (j in -hw..hw) { te[j + hw] += (p[c + j] - me) / se; tg[j + hw] += (pg[c + j] - mg) / sg }
+            cnt++
+        }
+        if (cnt < 4) return null
+        var tn = 0f
+        for (j in 0 until L) { te[j] /= cnt; tg[j] /= cnt; tn += te[j] * te[j] + tg[j] * tg[j] }
+        tn = sqrt(tn)
+        if (tn < 1e-6f) return null
+        val out = FloatArray(n)
+        for (c in 0 until n) {
+            var me = 0f; var mg = 0f; var k = 0
+            for (j in -hw..hw) { val x = c + j; if (x in 0 until n) { me += p[x]; mg += pg[x]; k++ } }
+            me /= k; mg /= k
+            var dot = 0f; var nn = 0f
+            for (j in -hw..hw) {
+                val x = c + j
+                if (x !in 0 until n) continue
+                val a = (p[x] - me) / se; val b = (pg[x] - mg) / sg
+                dot += a * te[j + hw] + b * tg[j + hw]; nn += a * a + b * b
+            }
+            out[c] = if (nn < 1e-9f) 0f else dot / (sqrt(nn) * tn)
+        }
+        return out
     }
 
     /** Median over separators of the share of rows where the separator is a sharper edge than half a packet away. */
@@ -341,8 +409,12 @@ object LensCounter {
         band.seps = s.toFloatArray()
     }
 
-    /** Finds the horizontal band that holds the most regular row of packets. */
-    private fun autoBox(G: FloatArray, w: Int, h: Int): Box? {
+    /**
+     * Finds the band that holds the row of packets: every horizontal band is counted quickly (tilt, packet width,
+     * chain of separators) and judged by how much its separators look like real edges along their whole length;
+     * the row is the tallest run of good bands with the same packet width.
+     */
+    private fun autoBox(E: FloatArray, G: FloatArray, w: Int, h: Int): Box? {
         val hb = max(12, h / 8)
         val step = max(4, hb / 3)
         val ys = ArrayList<Int>()
@@ -350,34 +422,64 @@ object LensCounter {
         while (y + hb <= h) { ys += y; y += step }
         if (ys.isEmpty()) return null
         val per = FloatArray(ys.size)
-        val str = FloatArray(ys.size)
-        val score = FloatArray(ys.size)
-        for ((k, y0) in ys.withIndex()) {
-            val p = shear(G, w, h, 0, w, y0, y0 + hb, coarse = true).second
-            val d = detrend(p, max(9, w / 3))
-            val pr = period(d) ?: continue
-            val (a, b) = activeRange(d, pr.first)
-            val n = (b - a + 1) / pr.first
-            if (n < 3f) continue
-            per[k] = pr.first; str[k] = pr.second
-            score[k] = pr.second * ln(1f + n)
+        val qual = FloatArray(ys.size)
+        val ex0 = FloatArray(ys.size); val ex1 = FloatArray(ys.size)
+        val jobs = ys.map { y0 -> java.util.concurrent.Callable { bandQuality(E, G, w, h, y0, y0 + hb) } }
+        for ((k, f) in pool.invokeAll(jobs).withIndex()) {
+            val r = f.get() ?: continue
+            per[k] = r[0]; qual[k] = r[1]; ex0[k] = r[2]; ex1[k] = r[3]
         }
-        // the row of packets = the tallest run of bands that repeat with the same packet width
+        // the row of packets = the run of bands with the same packet width and the most quality behind it
         var bestLo = -1; var bestHi = -1; var bestSum = 0f
         for (k in ys.indices) {
-            if (score[k] <= 0f) continue
-            var hi = k; var sum = str[k]
+            if (qual[k] <= 0f) continue
+            var hi = k; var sum = qual[k]
             val P = per[k]
-            while (hi + 1 < ys.size && per[hi + 1] > 0 && abs(per[hi + 1] - P) < 0.15f * P) { hi++; sum += str[hi] }
+            while (hi + 1 < ys.size && qual[hi + 1] > 0f && abs(per[hi + 1] - P) < 0.2f * P) { hi++; sum += qual[hi] }
             if (sum > bestSum) { bestSum = sum; bestLo = k; bestHi = hi }
         }
         if (bestLo < 0) return null
-        val lo = bestLo; val hi = bestHi
-        return Box(0, ys[lo], w, min(h, ys[hi] + hb))
+        var l = Float.MAX_VALUE; var r = 0f; var pm = 0f
+        for (k in bestLo..bestHi) { l = min(l, ex0[k]); r = max(r, ex1[k]); pm = max(pm, per[k]) }
+        val x0 = max(0, (l - 2f * pm).toInt()); val x1 = min(w, (r + 2f * pm).toInt() + 1)
+        return Box(if (x1 - x0 >= 20) x0 else 0, ys[bestLo], if (x1 - x0 >= 20) x1 else w, min(h, ys[bestHi] + hb))
+    }
+
+    /** Quick count of one band: [width, quality, first separator, last separator] or null. */
+    private fun bandQuality(E: FloatArray, G: FloatArray, w: Int, h: Int, y0: Int, y1: Int): FloatArray? {
+        val (sl, p, _) = shear(E, w, h, 0, w, y0, y1, coarse = true)
+        val d = detrend(p, max(9, w / 3))
+        val cands = periods(d)?.take(3) ?: return null
+        val yc = (y0 + y1) / 2f
+        var best: FloatArray? = null
+        for ((Pc, rc) in cands) {
+            val z = prominence(smooth(p, max(1, (Pc / 10f).roundToInt())), Pc) ?: continue
+            val sp = place(z, Pc) ?: continue
+            val c = packets(sp, Pc, null)
+            if (c < 3) continue
+            // share of rows where each separator is a sharper edge than half a packet away (median over separators)
+            val hp = Pc / 2
+            val fr = FloatArray(sp.size) { i ->
+                var hit = 0; var tot = 0; var yy = y0
+                while (yy < y1) {
+                    val x = sp[i] + (yy - yc) * sl
+                    val e = gAt(G, w, x, yy); val n1 = gAt(G, w, x - hp, yy); val n2 = gAt(G, w, x + hp, yy)
+                    if (e >= 2f + 1.3f * max(n1, n2)) hit++
+                    tot++; yy += 2
+                }
+                if (tot == 0) 0f else hit.toFloat() / tot
+            }
+            fr.sort()
+            val coh = fr[fr.size / 2]
+            val q = rc * coh * ln(1f + c)
+            if (best == null || q > best[1]) best = floatArrayOf(Pc, q, sp.first(), sp.last())
+        }
+        return best
     }
 
     /** G: edge map used for tilt and (when Gm is null) the profile; Gm: raw gradient, profiled by its median along each line. */
-    private fun analyze(G: FloatArray, w: Int, h: Int, x0: Int, x1: Int, y0: Int, y1: Int, Gm: FloatArray? = null, hint: Int = 0): Band? {
+    private fun analyze(G: FloatArray, w: Int, h: Int, x0: Int, x1: Int, y0: Int, y1: Int, Gm: FloatArray? = null, hint: Int = 0,
+                        gray: FloatArray? = null): Band? {
         val W = x1 - x0
         if (W < 20 || y1 - y0 < 3) return null
         val yc = (y0 + y1) / 2f
@@ -416,15 +518,18 @@ object LensCounter {
         // median along each candidate line: only edges that run through most of the band count
         val p = if (Gm != null) profile(Gm, w, x0, x1, y0, y1, yc, scol, robust = true) else profile(G, w, x0, x1, y0, y1, yc, scol)
         val d = detrend(p, max(9, W / 3))
-        val cands = (periods(d) ?: emptyList()).toMutableList()
+        // a carton row holds at most ~120 packets: narrower repeats are texture or noise
+        val minP = max(6f, W / 125f)
+        val cands = (periods(d) ?: emptyList()).filter { it.first >= minP }.toMutableList()
         // the expected number of packets gives one more candidate width
         if (hint > 1) cands += (W * 0.95f / hint) to 0.3f
         if (cands.isEmpty()) return null
         var P = 0f; var r = 0f; var seps: FloatArray? = null; var bestScore = -1e9f
         val sm0 = HashMap<Int, FloatArray>()
-        // one common fine-scale yardstick for judging every candidate width
-        val pMin = cands.minOf { it.first }
-        val zc = prominence(smooth(p, max(1, (pMin / 10f).roundToInt())), pMin)
+        // one common yardstick for judging every candidate width: the most repeating width (not the narrowest,
+        // which on a blurred photo measures only small bumps)
+        val pRef = cands.maxByOrNull { it.second }!!.first.let { pr -> min(pr, cands.filter { it.second >= 0.6f * cands.maxOf { c -> c.second } }.minOf { it.first }) }
+        val zc = prominence(smooth(p, max(1, (pRef / 10f).roundToInt())), pRef)
         for ((Pc, rc) in cands) {
             val hw = max(1, (Pc / 10f).roundToInt())
             val z = prominence(sm0.getOrPut(hw) { smooth(p, hw) }, Pc) ?: continue
@@ -438,6 +543,23 @@ object LensCounter {
             if (sc > bestScore) { bestScore = sc; P = Pc; r = rc; seps = sp }
         }
         if (seps == null) return null
+        // learn what a separator looks like in THIS photo (edge and brightness around it, blurred or not),
+        // then keep the separators that look like it: walls, margins and sticker edges do not
+        if (gray != null && seps!!.size >= 6) {
+            val pg = profile(gray, w, x0, x1, y0, y1, yc, scol)
+            val ncc = selfMatch(p, pg, seps!!, P)
+            if (ncc != null) {
+                val hw = max(1, (P / 10f).roundToInt())
+                val z = prominence(sm0.getOrPut(hw) { smooth(p, hw) }, P)
+                if (z != null) {
+                    val z2 = FloatArray(z.size) { z[it] * (0.25f + 0.75f * max(0f, ncc[it])) }
+                    val at = { a: FloatArray -> seps!!.map { a[it.roundToInt().coerceIn(0, a.size - 1)] }.sorted()[seps!!.size / 2] }
+                    val k = at(z) / max(1e-6f, at(z2))
+                    for (i in z2.indices) z2[i] *= k
+                    place(z2, P)?.takeIf { it.size >= 2 }?.let { seps = it }
+                }
+            }
+        }
         val all = seps!!
         for (i in all.indices) all[i] += x0.toFloat()
         return Band(all, scol, x0, yc, y0, y1, P, r)
@@ -695,6 +817,20 @@ object LensCounter {
         val k = 1f / (t1 - t0)
         return FloatArray(G.size) { ((G[it] - t0) * k).coerceIn(0f, 1f) }
     }
+
+    private fun gauss(g: FloatArray, w: Int, h: Int, sigma: Float): FloatArray {
+        if (sigma < 0.3f) return g
+        val r = max(1, ceil(2.5f * sigma).toInt())
+        val k = FloatArray(2 * r + 1) { exp(-((it - r) * (it - r)) / (2f * sigma * sigma)) }
+        val ks = k.sum(); for (j in k.indices) k[j] /= ks
+        val tmp = FloatArray(w * h); val out = FloatArray(w * h)
+        for (y in 0 until h) { val row = y * w
+            for (x in 0 until w) { var acc = 0f; for (j in -r..r) { val xx = (x + j).coerceIn(0, w - 1); acc += g[row + xx] * k[j + r] }; tmp[row + x] = acc } }
+        for (y in 0 until h) for (x in 0 until w) {
+            var acc = 0f; for (j in -r..r) { val yy = (y + j).coerceIn(0, h - 1); acc += tmp[yy * w + x] * k[j + r] }; out[y * w + x] = acc }
+        return out
+    }
+
 
     private fun gradX(g: FloatArray, w: Int, h: Int): FloatArray {
         val o = FloatArray(w * h)

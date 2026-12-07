@@ -55,6 +55,13 @@ class MainActivity : Activity() {
     private var k = 1f
     private var roi: Box? = null
     private var shotUri: Uri? = null
+    /** photos still to take in the 3-photo count, and those taken */
+    private var multiLeft = 0
+    private val multiUris = ArrayList<Uri>()
+    /** lines added under the confidence: photo clarity, the 3-photo vote */
+    private var blurNote = ""
+    private var multiNote = ""
+    private var multiAgree = false
     private var job = 0
     private var manual = false
     private var lastConf = 0f
@@ -109,9 +116,14 @@ class MainActivity : Activity() {
 
         // actions
         col.addView(row(
-            button("📷  تصوير كرتون", primary = true) { takePhoto() },
+            button("📷  تصوير كرتون", primary = true) { multiLeft = 0; multiUris.clear(); takePhoto() },
             button("🖼️  اختيار صورة") { pickImage() }
         ), lp(top = 12f))
+        col.addView(button("📸  عدّ أدق بثلاث صور للكرتون نفسه") {
+            multiUris.clear(); multiLeft = 3
+            toast("الصورة 1 من 3")
+            takePhoto()
+        }, lp(top = 8f))
 
         // photo
         val frame = FrameLayout(this).apply { background = round(card, 18f); setPadding(dp(6f), dp(6f), dp(6f), dp(6f)) }
@@ -200,7 +212,7 @@ class MainActivity : Activity() {
 
     private fun takePhoto() {
         val dir = File(cacheDir, "shots").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
+        if (multiUris.isEmpty()) dir.listFiles()?.forEach { it.delete() }
         val f = File(dir, "shot_${System.currentTimeMillis()}.jpg")
         val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
         shotUri = uri
@@ -211,16 +223,33 @@ class MainActivity : Activity() {
 
     private fun pickImage() {
         val i = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
-        try { startActivityForResult(Intent.createChooser(i, "اختر صورة الكرتون"), 2) } catch (e: Exception) { toast("تعذّر فتح المعرض") }
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        try { startActivityForResult(Intent.createChooser(i, "اختر صورة الكرتون (أو عدة صور للكرتون نفسه)"), 2) } catch (e: Exception) { toast("تعذّر فتح المعرض") }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, code: Int, data: Intent?) {
         super.onActivityResult(req, code, data)
+        if (req == 1 && multiLeft > 0) {
+            if (code == RESULT_OK) shotUri?.let { multiUris += it }
+            multiLeft = if (code == RESULT_OK) multiLeft - 1 else 0
+            if (multiLeft > 0) { toast("الصورة ${multiUris.size + 1} من 3 — الكرتون نفسه"); takePhoto(); return }
+            val got = ArrayList(multiUris)
+            multiUris.clear()
+            when {
+                got.size >= 2 -> processMulti(got)
+                got.size == 1 -> load(got[0])
+            }
+            return
+        }
         if (code != RESULT_OK) return
         when (req) {
             1 -> shotUri?.let { load(it) }
-            2 -> data?.data?.let { load(it) }
+            2 -> {
+                val clip = data?.clipData
+                if (clip != null && clip.itemCount >= 2) processMulti((0 until min(5, clip.itemCount)).map { clip.getItemAt(it).uri })
+                else (data?.data ?: clip?.getItemAt(0)?.uri)?.let { load(it) }
+            }
         }
     }
 
@@ -231,22 +260,12 @@ class MainActivity : Activity() {
         work.execute {
             val b = try { decode(uri) } catch (e: Throwable) { null }
             if (b == null) { ui.post { if (my == job) { busy.visibility = View.GONE; bigNum.text = "—"; subTxt.text = "تعذّر فتح الصورة" } }; return@execute }
-            // working copy for the counter (gray, at most 1200 px)
-            val sc = min(1f, 1200f / max(b.width, b.height))
-            val ww = max(1, (b.width * sc).roundToInt()); val hh = max(1, (b.height * sc).roundToInt())
-            val small = if (sc < 1f) Bitmap.createScaledBitmap(b, ww, hh, true) else b
-            val px = IntArray(ww * hh)
-            small.getPixels(px, 0, ww, 0, 0, ww, hh)
-            val g = FloatArray(ww * hh) {
-                val c = px[it]
-                0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255)
-            }
-            val r = try { LensCounter.count(g, ww, hh, null, 0) } catch (e: Throwable) { null }
+            val shot = prepare(b)
+            val r = try { LensCounter.count(shot.g, shot.w, shot.h, null, 0) } catch (e: Throwable) { null }
             ui.post {
                 if (my != job) return@post
-                gray = g; gw = ww; gh = hh; k = b.width / ww.toFloat(); roi = null
-                view.bitmap = b
-                ai = null; chips.visibility = View.GONE
+                useShot(shot)
+                multiNote = ""; multiAgree = false
                 show(r, local = true)
                 startAi()
             }
@@ -276,6 +295,61 @@ class MainActivity : Activity() {
         val m = max(b.width, b.height)
         if (m > 2000) b = Bitmap.createScaledBitmap(b, b.width * 2000 / m, b.height * 2000 / m, true)
         return b
+    }
+
+    /** A photo ready for counting: shown bitmap, gray working copy (at most 1200 px) and its clarity. */
+    private class Shot(val bmp: Bitmap, val g: FloatArray, val w: Int, val h: Int, val k: Float, val sharp: Float)
+
+    private fun prepare(b: Bitmap): Shot {
+        val sc = min(1f, 1200f / max(b.width, b.height))
+        val ww = max(1, (b.width * sc).roundToInt()); val hh = max(1, (b.height * sc).roundToInt())
+        val small = if (sc < 1f) Bitmap.createScaledBitmap(b, ww, hh, true) else b
+        val px = IntArray(ww * hh)
+        small.getPixels(px, 0, ww, 0, 0, ww, hh)
+        val g = FloatArray(ww * hh) {
+            val c = px[it]
+            0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255)
+        }
+        val sharp = try { LensCounter.sharpness(g, ww, hh) } catch (e: Throwable) { 4f }
+        return Shot(b, g, ww, hh, b.width / ww.toFloat(), sharp)
+    }
+
+    private fun useShot(s: Shot) {
+        gray = s.g; gw = s.w; gh = s.h; k = s.k; roi = null
+        view.bitmap = s.bmp
+        ai = null; chips.visibility = View.GONE
+        blurNote = when {
+            s.sharp < 1.9f -> "\n📷 الصورة غير واضحة (مهتزة أو خارج التركيز): أعد التصوير بثبات وإضاءة جيدة، أو استعمل «عدّ أدق بثلاث صور»"
+            s.sharp < 2.6f -> "\n📷 وضوح الصورة متوسط: للتأكد استعمل «عدّ أدق بثلاث صور»"
+            else -> ""
+        }
+    }
+
+    /** Several photos of the same carton: each is counted, the number most of them give wins. */
+    private fun processMulti(uris: List<Uri>) {
+        val my = ++job
+        busy.visibility = View.VISIBLE
+        bigNum.text = "…"; subTxt.text = "جارٍ عدّ ${uris.size} صور…"; confTxt.text = ""
+        work.execute {
+            val shots = uris.mapNotNull { u -> try { decode(u)?.let { prepare(it) } } catch (e: Throwable) { null } }
+            if (shots.isEmpty()) { ui.post { if (my == job) { busy.visibility = View.GONE; bigNum.text = "—"; subTxt.text = "تعذّر فتح الصور" } }; return@execute }
+            val res = shots.map { s -> s to (try { LensCounter.count(s.g, s.w, s.h, null, 0) } catch (e: Throwable) { null }) }
+            fun weight(s: Shot, r: CountResult) = r.quality * min(1f, s.sharp / 3f) + 1e-4f
+            val votes = res.filter { (it.second?.count ?: 0) > 0 }
+            val win = votes.groupBy { it.second!!.count }.maxByOrNull { (_, v) -> v.sumOf { (s, r) -> weight(s, r!!).toDouble() } }
+            val best = win?.value?.maxByOrNull { (s, r) -> weight(s, r!!) } ?: res.maxByOrNull { it.first.sharp }!!
+            val list = res.joinToString("، ") { it.second?.count?.toString() ?: "—" }
+            val agree = win != null && win.value.size >= 2
+            ui.post {
+                if (my != job) return@post
+                useShot(best.first)
+                multiAgree = agree
+                multiNote = "\n📸 ${shots.size} صور: $list ← المعتمد ${win?.key ?: "—"}" +
+                    if (agree) " (اتفقت ${win!!.value.size} صور) ✅" else " ⚠️ كل صورة أعطت عددًا مختلفًا، راجع الأرقام"
+                show(best.second, local = true)
+                startAi()
+            }
+        }
     }
 
     // ---------- counting ----------
@@ -339,7 +413,7 @@ class MainActivity : Activity() {
         val gKey = prefs.getString("geminiKey", "") ?: ""
         val cKey = prefs.getString("claudeKey", "") ?: ""
         val loc = if (manual) 0 else (localRes?.count ?: 0)
-        val locW = when { lastConf >= 0.45f -> 1.5f; lastConf >= 0.28f -> 1.0f; else -> 0.6f }
+        val locW = when { multiAgree -> 2.5f; lastConf >= 0.45f -> 1.5f; lastConf >= 0.28f -> 1.0f; else -> 0.6f }
         val store = object : AiCounter.Store {
             override fun get(k: String) = prefs.getString(k, "") ?: ""
             override fun put(k: String, v: String) { prefs.edit().putString(k, v).apply() }
@@ -405,6 +479,7 @@ class MainActivity : Activity() {
             !strongKey -> { confTxt.text = "⚠️ $all\nبلا مفتاح الدقة محدودة: أضف مفتاح Gemini المجاني في الأسفل"; confTxt.setTextColor(0xFFFFB74D.toInt()) }
             else -> { confTxt.text = "⚠️ القراءات مختلفة، المعتمد ${r.count} (${r.source})\n$all\nراجع الأرقام وصحّحها باللمس"; confTxt.setTextColor(0xFFFFD54F.toInt()) }
         }
+        confTxt.append(multiNote + blurNote)
         // the on-phone count won the vote: show its dots
         val lr = localRes
         if (r.points.isEmpty() && lr != null && lr.count == r.count) { fill(lr); view.invalidate() }
@@ -453,10 +528,11 @@ class MainActivity : Activity() {
         if (showingAi && !manual) return
         when {
             manual -> { confTxt.text = "✍️ عدد معدَّل يدويًا"; confTxt.setTextColor(mint) }
-            lastConf >= 0.45f -> { confTxt.text = "✅ ثقة عالية — راجع الأرقام بنظرة سريعة"; confTxt.setTextColor(mint) }
+            multiAgree || (lastConf >= 0.45f && blurNote.isEmpty()) -> { confTxt.text = "✅ ثقة عالية — راجع الأرقام بنظرة سريعة"; confTxt.setTextColor(mint) }
             lastConf >= 0.28f -> { confTxt.text = "⚠️ ثقة متوسطة — كبّر الصورة وتحقق من الطرفين"; confTxt.setTextColor(0xFFFFD54F.toInt()) }
             else -> { confTxt.text = "❗ ثقة منخفضة — اسحب مستطيلًا حول صف الأغلفة فقط"; confTxt.setTextColor(0xFFFFB74D.toInt()) }
         }
+        if (!manual) confTxt.append(multiNote + blurNote)
     }
 
     // ---------- totals & sharing ----------
