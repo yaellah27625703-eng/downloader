@@ -24,6 +24,8 @@ class CountView(ctx: Context) : View(ctx) {
     var seps: List<FloatArray> = emptyList()
     var box: RectF? = null
     var vertical = true
+    /** frames on a display wall: number column by column, top to bottom */
+    var grid = false
     /** packet width in bitmap pixels (sizes the dots) */
     var pitch = 30f
 
@@ -199,6 +201,16 @@ class CountView(ctx: Context) : View(ctx) {
     }
 
     fun sortPoints() {
+        if (grid) {
+            points.sortBy { it.x }
+            val out = ArrayList<PointF>(); var cur = ArrayList<PointF>()
+            for (p in points) {
+                if (cur.isNotEmpty() && p.x - cur.last().x > pitch * 0.8f) { out += cur.sortedBy { it.y }; cur = ArrayList() }
+                cur += p
+            }
+            out += cur.sortedBy { it.y }
+            points.clear(); points.addAll(out); return
+        }
         if (vertical) points.sortBy { it.x } else points.sortBy { it.y }
     }
 

@@ -37,6 +37,14 @@ class MainActivity : Activity() {
     private lateinit var totalTxt: TextView
     private lateinit var busy: ProgressBar
     private lateinit var pairBox: CheckBox
+    private lateinit var resLabel: TextView
+    private lateinit var modeLens: TextView
+    private lateinit var modeFrames: TextView
+    private lateinit var flipBtn: View
+    private lateinit var netCard: View
+    /** counting eyeglass frames on display boards instead of lens envelopes */
+    private var frames = false
+    private var rgb: IntArray? = null
 
     private val work = Executors.newSingleThreadExecutor()
     private val net = Executors.newSingleThreadExecutor()
@@ -88,17 +96,26 @@ class MainActivity : Activity() {
             background = round(mint, 14f)
         }, LinearLayout.LayoutParams(dp(52f), dp(52f)))
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12f), 0, dp(12f), 0) }
-        titles.addView(text("الفضيلة | عدّاد العدسات", 21f, Color.WHITE, bold = true))
+        titles.addView(text("الفضيلة | عدّاد العدسات والإطارات", 19f, Color.WHITE, bold = true))
         titles.addView(text("عدّ ذكي بالتصوير • سريع • يعمل دون إنترنت", 13f, soft))
         head.addView(titles)
         col.addView(head)
+        frames = prefs.getBoolean("frames", false)
+        val modes = row(
+            button("🔍  أغلفة العدسات") { setMode(false) },
+            button("👓  الإطارات") { setMode(true) }
+        )
+        modeLens = modes.getChildAt(0) as TextView
+        modeFrames = modes.getChildAt(1) as TextView
+        col.addView(modes, lp(top = 12f))
 
         // result card
         val res = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             background = round(card, 18f); setPadding(dp(12f), dp(14f), dp(12f), dp(14f))
         }
-        res.addView(text("عدد الأغلفة (العدسات)", 14f, soft).apply { gravity = Gravity.CENTER })
+        resLabel = text("عدد الأغلفة (العدسات)", 14f, soft).apply { gravity = Gravity.CENTER }
+        res.addView(resLabel)
         bigNum = text("—", 60f, mint, bold = true).apply { gravity = Gravity.CENTER }
         res.addView(bigNum)
         subTxt = text("صوّر الكرتون كاملًا من الأعلى: تُعدّ الأغلفة الواقفة والمائلة معًا", 14f, Color.WHITE).apply { gravity = Gravity.CENTER }
@@ -116,10 +133,10 @@ class MainActivity : Activity() {
 
         // actions
         col.addView(row(
-            button("📷  تصوير كرتون", primary = true) { multiLeft = 0; multiUris.clear(); takePhoto() },
+            button("📷  تصوير", primary = true) { multiLeft = 0; multiUris.clear(); takePhoto() },
             button("🖼️  اختيار صورة") { pickImage() }
         ), lp(top = 12f))
-        col.addView(button("📸  عدّ أدق بثلاث صور للكرتون نفسه") {
+        col.addView(button("📸  عدّ أدق بثلاث صور للمكان نفسه") {
             multiUris.clear(); multiLeft = 3
             toast("الصورة 1 من 3")
             takePhoto()
@@ -132,12 +149,14 @@ class MainActivity : Activity() {
         busy = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
         frame.addView(busy, FrameLayout.LayoutParams(dp(48f), dp(48f), Gravity.CENTER))
         col.addView(frame, lp(top = 12f))
-        col.addView(text("• اسحب بإصبعك مستطيلًا حول صف الأغلفة لعدّه بدقة أكبر\n• المس رقمًا لحذفه، أو المس غلافًا بلا رقم لإضافته\n• بإصبعين: تكبير الصورة للتحقق", 13f, soft).apply { setLineSpacing(0f, 1.25f) }, lp(top = 8f))
+        col.addView(text("• اسحب بإصبعك مستطيلًا حول ما تريد عدّه فقط لدقة أكبر\n• المس رقمًا لحذفه، أو المس غلافًا/إطارًا بلا رقم لإضافته\n• بإصبعين: تكبير الصورة للتحقق", 13f, soft).apply { setLineSpacing(0f, 1.25f) }, lp(top = 8f))
 
-        col.addView(row(
+        val tools = row(
             button("↻  تبديل الاتجاه") { recount(flip = true) },
-            button("🌐  عدّ ذكي من جديد") { roi = null; view.resetZoom(); recount(); startAi(force = true) }
-        ), lp(top = 10f))
+            button("🔄  أعد العدّ") { roi = null; view.resetZoom(); recount(); startAi(force = true) }
+        )
+        flipBtn = tools.getChildAt(0)
+        col.addView(tools, lp(top = 10f))
         col.addView(row(
             button("🔍  الحجم الأصلي") { view.resetZoom() },
             button("📤  مشاركة النتيجة") { shareResult() }
@@ -159,12 +178,12 @@ class MainActivity : Activity() {
         tot.addView(pairBox, lp(top = 4f))
         tot.addView(row(
             button("➕  أضف للمجموع", primary = true) { addToTotal() },
-            button("تصفير المجموع") { prefs.edit().putInt("total", 0).putInt("cartons", 0).apply(); showTotal() }
+            button("تصفير المجموع") { prefs.edit().putInt(tk(), 0).putInt(ck(), 0).apply(); showTotal() }
         ), lp(top = 6f))
         col.addView(tot, lp(top = 14f))
 
         // online counting settings
-        val netCard = LinearLayout(this).apply {
+        netCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = round(card, 18f); setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
         }
         onlineBox = CheckBox(this).apply {
@@ -174,16 +193,16 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("online2", false)
             setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("online2", v).apply(); if (v) startAi() }
         }
-        netCard.addView(onlineBox)
+        (netCard as LinearLayout).addView(onlineBox)
         keyTxt = text("", 13f, soft).apply { setLineSpacing(0f, 1.2f) }
-        netCard.addView(keyTxt, lp(top = 4f))
-        netCard.addView(row(
+        (netCard as LinearLayout).addView(keyTxt, lp(top = 4f))
+        (netCard as LinearLayout).addView(row(
             button("🔑  مفتاح Gemini") { keyDialog("geminiKey", "مفتاح Gemini المجاني",
                 "بالمفتاح يعدّ Gemini Pro وGemini Flash الأغلفة كلٌّ على حدة، ويُعتمد العدد الذي يتفقان عليه. احصل عليه مجانًا من Google AI Studio ثم الصقه هنا.", "AIza") },
             button("🔑  مفتاح Claude") { keyDialog("claudeKey", "مفتاح Claude API (اختياري)",
                 "يضيف Claude قارئًا ثالثًا قويًا. يحتاج مفتاحًا مدفوعًا من console.anthropic.com (منفصل عن اشتراك Claude).", "sk-ant-") }
         ), lp(top = 8f))
-        netCard.addView(row(
+        (netCard as LinearLayout).addView(row(
             button("🌐  عدّ ذكي الآن") { startAi(force = true) },
             button("احصل على مفتاح مجاني") {
                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) } catch (e: Exception) { toast("تعذّر فتح المتصفح") }
@@ -196,7 +215,7 @@ class MainActivity : Activity() {
 
         view.onRegion = { r -> roi = Box((r.left / k).toInt(), (r.top / k).toInt(), (r.right / k).toInt() + 1, (r.bottom / k).toInt() + 1); recount() }
         view.onEdit = { manual = true; showCount() }
-        showTotal()
+        applyMode()
 
         if (intent?.action == Intent.ACTION_SEND) {
             (intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { load(it) }
@@ -261,7 +280,7 @@ class MainActivity : Activity() {
             val b = try { decode(uri) } catch (e: Throwable) { null }
             if (b == null) { ui.post { if (my == job) { busy.visibility = View.GONE; bigNum.text = "—"; subTxt.text = "تعذّر فتح الصورة" } }; return@execute }
             val shot = prepare(b)
-            val r = try { LensCounter.count(shot.g, shot.w, shot.h, null, 0) } catch (e: Throwable) { null }
+            val r = countOn(shot.g, shot.px, shot.w, shot.h, null, 0)
             ui.post {
                 if (my != job) return@post
                 useShot(shot)
@@ -298,7 +317,7 @@ class MainActivity : Activity() {
     }
 
     /** A photo ready for counting: shown bitmap, gray working copy (at most 1200 px) and its clarity. */
-    private class Shot(val bmp: Bitmap, val g: FloatArray, val w: Int, val h: Int, val k: Float, val sharp: Float)
+    private class Shot(val bmp: Bitmap, val g: FloatArray, val px: IntArray, val w: Int, val h: Int, val k: Float, val sharp: Float)
 
     private fun prepare(b: Bitmap): Shot {
         val sc = min(1f, 1200f / max(b.width, b.height))
@@ -311,11 +330,11 @@ class MainActivity : Activity() {
             0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255)
         }
         val sharp = try { LensCounter.sharpness(g, ww, hh) } catch (e: Throwable) { 4f }
-        return Shot(b, g, ww, hh, b.width / ww.toFloat(), sharp)
+        return Shot(b, g, px, ww, hh, b.width / ww.toFloat(), sharp)
     }
 
     private fun useShot(s: Shot) {
-        gray = s.g; gw = s.w; gh = s.h; k = s.k; roi = null
+        gray = s.g; rgb = s.px; gw = s.w; gh = s.h; k = s.k; roi = null
         view.bitmap = s.bmp
         ai = null; chips.visibility = View.GONE
         blurNote = when {
@@ -333,7 +352,7 @@ class MainActivity : Activity() {
         work.execute {
             val shots = uris.mapNotNull { u -> try { decode(u)?.let { prepare(it) } } catch (e: Throwable) { null } }
             if (shots.isEmpty()) { ui.post { if (my == job) { busy.visibility = View.GONE; bigNum.text = "—"; subTxt.text = "تعذّر فتح الصور" } }; return@execute }
-            val res = shots.map { s -> s to (try { LensCounter.count(s.g, s.w, s.h, null, 0) } catch (e: Throwable) { null }) }
+            val res = shots.map { s -> s to countOn(s.g, s.px, s.w, s.h, null, 0) }
             fun weight(s: Shot, r: CountResult) = r.quality * min(1f, s.sharp / 3f) + 1e-4f
             val votes = res.filter { (it.second?.count ?: 0) > 0 }
             val win = votes.groupBy { it.second!!.count }.maxByOrNull { (_, v) -> v.sumOf { (s, r) -> weight(s, r!!).toDouble() } }
@@ -355,16 +374,63 @@ class MainActivity : Activity() {
     // ---------- counting ----------
 
     private fun recount(flip: Boolean = false) {
-        val g = gray ?: run { toast("صوّر الكرتون أولًا"); return }
+        val g = gray ?: run { toast("صوّر أولًا"); return }
+        val px = rgb ?: return
         val mode = if (flip) (if (view.vertical) 2 else 1) else 0
         val box = roi
         val my = ++job
         busy.visibility = View.VISIBLE
         work.execute {
-            val r = try { LensCounter.count(g, gw, gh, box, mode) } catch (e: Throwable) { null }
+            val r = countOn(g, px, gw, gh, box, mode)
             ui.post { if (my == job) show(r, local = true) }
         }
     }
+
+    /** The on-phone count in the current mode; [box] limits it to the region the user drew. */
+    private fun countOn(g: FloatArray, px: IntArray, w: Int, h: Int, box: Box?, mode: Int): CountResult? = try {
+        if (!frames) LensCounter.count(g, w, h, box, mode)
+        else {
+            val full = FrameCounter.count(px, w, h)
+            val b = box?.clip(w, h)
+            if (b == null) full
+            else {
+                val inside = full?.points?.filter { it[0] >= b.l && it[0] < b.r && it[1] >= b.t && it[1] < b.b }.orEmpty()
+                if (inside.isNotEmpty()) CountResult(inside.size, inside, emptyList(), b, true, full!!.period, full.confidence)
+                else if (b.w < 60 || b.h < 60) null
+                else {
+                    val sub = IntArray(b.w * b.h) { px[(b.t + it / b.w) * w + b.l + it % b.w] }
+                    FrameCounter.count(sub, b.w, b.h)?.let { r ->
+                        CountResult(r.count, r.points.map { floatArrayOf(it[0] + b.l, it[1] + b.t) }, emptyList(), b, true, r.period, r.confidence)
+                    }
+                }
+            }
+        }
+    } catch (e: Throwable) { null }
+
+    private fun setMode(f: Boolean) {
+        if (f == frames) return
+        frames = f
+        prefs.edit().putBoolean("frames", f).apply()
+        applyMode()
+        if (gray != null) { roi = null; view.resetZoom(); ai = null; chips.visibility = View.GONE; recount() }
+    }
+
+    private fun applyMode() {
+        modeLens.background = round(if (!frames) mint else 0xFF2C3B37.toInt(), 16f)
+        modeLens.setTextColor(if (!frames) ink else Color.WHITE)
+        modeFrames.background = round(if (frames) mint else 0xFF2C3B37.toInt(), 16f)
+        modeFrames.setTextColor(if (frames) ink else Color.WHITE)
+        resLabel.text = if (frames) "عدد الإطارات" else "عدد الأغلفة (العدسات)"
+        val hide = if (frames) View.GONE else View.VISIBLE
+        flipBtn.visibility = hide; pairBox.visibility = hide; netCard.visibility = hide
+        view.grid = frames
+        if (gray == null) subTxt.text = if (frames) "صوّر لوحة العرض كاملة من الأمام: يُعدّ كل إطار معلّق"
+            else "صوّر الكرتون كاملًا من الأعلى: تُعدّ الأغلفة الواقفة والمائلة معًا"
+        showTotal()
+    }
+
+    private fun tk() = if (frames) "total_f" else "total"
+    private fun ck() = if (frames) "cartons_f" else "cartons"
 
     private fun show(r: CountResult?, local: Boolean) {
         busy.visibility = View.GONE
@@ -378,8 +444,8 @@ class MainActivity : Activity() {
             lastConf = 0f
             view.invalidate()
             bigNum.text = "0"
-            subTxt.text = "لم أجد صفًا واضحًا من الأغلفة"
-            confTxt.text = "اسحب مستطيلًا حول صف الأغلفة، أو المس كل غلاف لعدّه يدويًا"
+            subTxt.text = if (frames) "لم أجد إطارات واضحة" else "لم أجد صفًا واضحًا من الأغلفة"
+            confTxt.text = if (frames) "اسحب مستطيلًا حول الإطارات، أو المس كل إطار لعدّه يدويًا" else "اسحب مستطيلًا حول صف الأغلفة، أو المس كل غلاف لعدّه يدويًا"
             confTxt.setTextColor(0xFFFFB74D.toInt())
             return
         }
@@ -406,7 +472,7 @@ class MainActivity : Activity() {
 
     private fun startAi(force: Boolean = false) {
         val bm = view.bitmap ?: return
-        if (!onlineBox.isChecked) return
+        if (!onlineBox.isChecked || frames) return
         if (ai != null && !force) return
         val my = job
         val mine = ++aiJob
@@ -521,7 +587,7 @@ class MainActivity : Activity() {
         val n = packets()
         val l = lenses()
         bigNum.text = n.toString()
-        subTxt.text = if (pairBox.isChecked) "$l عدسة • $n زوج" else {
+        subTxt.text = if (frames) "$n إطار" else if (pairBox.isChecked) "$l عدسة • $n زوج" else {
             val pairs = n / 2
             if (n % 2 == 0) "$l عدسة • $pairs زوج" else "$l عدسة • $pairs زوج + عدسة مفردة"
         }
@@ -530,7 +596,7 @@ class MainActivity : Activity() {
             manual -> { confTxt.text = "✍️ عدد معدَّل يدويًا"; confTxt.setTextColor(mint) }
             multiAgree || (lastConf >= 0.45f && blurNote.isEmpty()) -> { confTxt.text = "✅ ثقة عالية — راجع الأرقام بنظرة سريعة"; confTxt.setTextColor(mint) }
             lastConf >= 0.28f -> { confTxt.text = "⚠️ ثقة متوسطة — كبّر الصورة وتحقق من الطرفين"; confTxt.setTextColor(0xFFFFD54F.toInt()) }
-            else -> { confTxt.text = "❗ ثقة منخفضة — اسحب مستطيلًا حول صف الأغلفة فقط"; confTxt.setTextColor(0xFFFFB74D.toInt()) }
+            else -> { confTxt.text = if (frames) "❗ ثقة منخفضة — اسحب مستطيلًا حول الإطارات فقط" else "❗ ثقة منخفضة — اسحب مستطيلًا حول صف الأغلفة فقط"; confTxt.setTextColor(0xFFFFB74D.toInt()) }
         }
         if (!manual) confTxt.append(multiNote + blurNote)
     }
@@ -539,22 +605,23 @@ class MainActivity : Activity() {
 
     private fun addToTotal() {
         if (view.points.isEmpty()) { toast("لا يوجد عدد لإضافته"); return }
-        val t = prefs.getInt("total", 0) + lenses()
-        val c = prefs.getInt("cartons", 0) + 1
-        prefs.edit().putInt("total", t).putInt("cartons", c).apply()
+        val add = if (frames) packets() else lenses()
+        val t = prefs.getInt(tk(), 0) + add
+        val c = prefs.getInt(ck(), 0) + 1
+        prefs.edit().putInt(tk(), t).putInt(ck(), c).apply()
         showTotal()
-        toast("أُضيف ${lenses()} إلى المجموع")
+        toast("أُضيف $add إلى المجموع")
     }
 
     private fun showTotal() {
-        val t = prefs.getInt("total", 0)
-        val c = prefs.getInt("cartons", 0)
-        totalTxt.text = "المجموع: $t عدسة (${t / 2} زوج) — من $c كرتون"
+        val t = prefs.getInt(tk(), 0)
+        val c = prefs.getInt(ck(), 0)
+        totalTxt.text = if (frames) "مجموع الإطارات: $t — من $c صورة" else "المجموع: $t عدسة (${t / 2} زوج) — من $c كرتون"
     }
 
     private fun shareResult() {
-        val title = "${packets()} غلاف • ${lenses()} عدسة"
-        val bm = view.renderResult(title) ?: run { toast("صوّر الكرتون أولًا"); return }
+        val title = if (frames) "${packets()} إطار" else "${packets()} غلاف • ${lenses()} عدسة"
+        val bm = view.renderResult(title) ?: run { toast("صوّر أولًا"); return }
         work.execute {
             val dir = File(cacheDir, "out").apply { mkdirs() }
             val f = File(dir, "lens_count.jpg")
