@@ -166,7 +166,13 @@ class MainActivity : Activity() {
         keyTxt = text("", 13f, soft).apply { setLineSpacing(0f, 1.2f) }
         netCard.addView(keyTxt, lp(top = 4f))
         netCard.addView(row(
-            button("🔑  مفتاح Gemini") { keyDialog() },
+            button("🔑  مفتاح Gemini") { keyDialog("geminiKey", "مفتاح Gemini المجاني",
+                "بالمفتاح يعدّ Gemini Pro وGemini Flash الأغلفة كلٌّ على حدة، ويُعتمد العدد الذي يتفقان عليه. احصل عليه مجانًا من Google AI Studio ثم الصقه هنا.", "AIza") },
+            button("🔑  مفتاح Claude") { keyDialog("claudeKey", "مفتاح Claude API (اختياري)",
+                "يضيف Claude قارئًا ثالثًا قويًا. يحتاج مفتاحًا مدفوعًا من console.anthropic.com (منفصل عن اشتراك Claude).", "sk-ant-") }
+        ), lp(top = 8f))
+        netCard.addView(row(
+            button("🌐  عدّ ذكي الآن") { startAi(force = true) },
             button("احصل على مفتاح مجاني") {
                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) } catch (e: Exception) { toast("تعذّر فتح المتصفح") }
             }
@@ -303,15 +309,20 @@ class MainActivity : Activity() {
             confTxt.setTextColor(0xFFFFB74D.toInt())
             return
         }
+        fill(r)
+        view.invalidate()
+        lastConf = r.confidence
+        showCount()
+    }
+
+    private fun fill(r: CountResult) {
+        view.points.clear()
         for (p in r.points) view.points += PointF(p[0] * k, p[1] * k)
         view.seps = r.seps.map { floatArrayOf(it[0] * k, it[1] * k, it[2] * k, it[3] * k) }
         view.box = RectF(r.box.l * k, r.box.t * k, r.box.r * k, r.box.b * k)
         view.vertical = r.vertical
         view.pitch = r.period * k
         view.sortPoints()
-        view.invalidate()
-        lastConf = r.confidence
-        showCount()
     }
 
     private var showingAi = false
@@ -325,11 +336,20 @@ class MainActivity : Activity() {
         if (ai != null && !force) return
         val my = job
         val mine = ++aiJob
-        val key = prefs.getString("geminiKey", "") ?: ""
+        val gKey = prefs.getString("geminiKey", "") ?: ""
+        val cKey = prefs.getString("claudeKey", "") ?: ""
+        val loc = if (manual) 0 else (localRes?.count ?: 0)
+        val locW = when { lastConf >= 0.45f -> 1.5f; lastConf >= 0.28f -> 1.0f; else -> 0.6f }
+        val store = object : AiCounter.Store {
+            override fun get(k: String) = prefs.getString(k, "") ?: ""
+            override fun put(k: String, v: String) { prefs.edit().putString(k, v).apply() }
+        }
         if (!showingAi) { confTxt.text = "🌐 جارٍ العدّ الذكي عبر الإنترنت…"; confTxt.setTextColor(soft) }
         net.execute {
             val res = try {
-                AiCounter.count(bm, key, prefs.getString("geminiModel", "") ?: "") { prefs.edit().putString("geminiModel", it).apply() }
+                AiCounter.run(bm, gKey, cKey, store, loc, locW) { msg ->
+                    ui.post { if (my == job && mine == aiJob && !showingAi) { confTxt.text = "🌐 $msg"; confTxt.setTextColor(soft) } }
+                }
             } catch (e: AiException) { ui.post { if (my == job && mine == aiJob) aiFailed(e.message ?: "") }; return@execute
             } catch (e: Throwable) { ui.post { if (my == job && mine == aiJob) aiFailed("تعذّر العدّ الذكي") }; return@execute }
             // independent check: the on-phone counter, inside the box the online reading found
@@ -344,7 +364,7 @@ class MainActivity : Activity() {
                 if (my != job || mine != aiJob) return@post
                 if (res.count <= 0) { aiFailed("لم يجد الذكاء الاصطناعي أغلفة في الصورة"); return@post }
                 ai = res
-                if (check != null) localRes = check
+                if (check != null && !manual) localRes = check
                 showAi(res)
             }
         }
@@ -378,38 +398,44 @@ class MainActivity : Activity() {
         chips.visibility = View.VISIBLE
         chipAi.text = "🌐 الذكي: ${r.count}"
         chipLocal.text = "📐 المحلي: ${loc ?: "—"}"
-        val extra = if (r.note.isNotBlank()) " (${r.note})" else ""
-        if (loc == r.count) {
-            confTxt.text = "✅ العدّ الذكي (${r.source}) يطابق العدّ المحلي$extra"; confTxt.setTextColor(mint)
-        } else {
-            confTxt.text = "🌐 عدّ ${r.source}: ${r.count}، والعدّ المحلي: ${loc ?: "—"}$extra — راجع الأرقام وصحّحها باللمس"
-            confTxt.setTextColor(0xFFFFD54F.toInt())
+        val all = r.readings.joinToString(" • ") { "${it.name}: ${it.count}" }
+        val strongKey = !prefs.getString("geminiKey", "").isNullOrBlank() || !prefs.getString("claudeKey", "").isNullOrBlank()
+        when {
+            r.agree -> { confTxt.text = "✅ تطابقت القراءات القوية على ${r.count}\n$all"; confTxt.setTextColor(mint) }
+            !strongKey -> { confTxt.text = "⚠️ $all\nبلا مفتاح الدقة محدودة: أضف مفتاح Gemini المجاني في الأسفل"; confTxt.setTextColor(0xFFFFB74D.toInt()) }
+            else -> { confTxt.text = "⚠️ القراءات مختلفة، المعتمد ${r.count} (${r.source})\n$all\nراجع الأرقام وصحّحها باللمس"; confTxt.setTextColor(0xFFFFD54F.toInt()) }
         }
+        // the on-phone count won the vote: show its dots
+        val lr = localRes
+        if (r.points.isEmpty() && lr != null && lr.count == r.count) { fill(lr); view.invalidate() }
     }
 
-    private fun keyDialog() {
+    private fun keyDialog(pref: String, title: String, msg: String, prefix: String) {
         val e = EditText(this).apply {
-            hint = "الصق مفتاح Gemini هنا (يبدأ بـ AIza)"
-            setText(prefs.getString("geminiKey", ""))
+            hint = "الصق المفتاح هنا (يبدأ بـ $prefix)"
+            setText(prefs.getString(pref, ""))
             setSingleLine(); textDirection = View.TEXT_DIRECTION_LTR
         }
         android.app.AlertDialog.Builder(this)
-            .setTitle("مفتاح Gemini المجاني")
-            .setMessage("بالمفتاح يعدّ Gemini الأغلفة بدقة أعلى. احصل عليه مجانًا من Google AI Studio ثم الصقه هنا.")
-            .setView(e)
+            .setTitle(title).setMessage(msg).setView(e)
             .setPositiveButton("حفظ") { _, _ ->
-                prefs.edit().putString("geminiKey", e.text.toString().trim()).putString("geminiModel", "").apply()
-                showKey(); ai = null; startAi(force = true)
+                prefs.edit().putString(pref, e.text.toString().trim()).putString("gmDay", "").apply()
+                showKey(); startAi(force = true)
             }
-            .setNeutralButton("حذف") { _, _ -> prefs.edit().remove("geminiKey").apply(); showKey() }
+            .setNeutralButton("حذف") { _, _ -> prefs.edit().remove(pref).apply(); showKey() }
             .setNegativeButton("إلغاء", null)
             .show()
     }
 
     private fun showKey() {
-        val has = !prefs.getString("geminiKey", "").isNullOrBlank()
-        keyTxt.text = if (has) "✅ مفتاح Gemini محفوظ: يُعدّ كل كرتون بنظرتين (الصورة كاملة ثم الأغلفة عن قرب)"
-        else "بلا مفتاح: نموذج مجاني أضعف. أضف مفتاح Gemini المجاني لدقة أعلى بكثير."
+        val g = !prefs.getString("geminiKey", "").isNullOrBlank()
+        val c = !prefs.getString("claudeKey", "").isNullOrBlank()
+        keyTxt.text = when {
+            g && c -> "✅ Gemini وClaude: ثلاث قراءات مستقلة على الأقل لكل كرتون، ويُعتمد العدد المتفق عليه"
+            g -> "✅ Gemini: قراءتان مستقلتان (Pro وFlash) على صورة مكبّرة ومحسّنة، وقراءة حاسمة عند الاختلاف"
+            c -> "✅ Claude: قراءة قوية على صورة مكبّرة ومحسّنة. أضف Gemini المجاني لقراءة ثانية"
+            else -> "⚠️ بلا مفتاح: نموذج مجاني ضعيف. أضف مفتاح Gemini المجاني لدقة أعلى بكثير."
+        }
     }
 
     private fun packets() = view.points.size
