@@ -46,15 +46,17 @@ object LensCounter {
     }
 
     /** gray: luminance, row-major w*h. mode: 0 = auto, 1 = packets side by side, 2 = packets stacked. */
-    fun count(gray: FloatArray, w: Int, h: Int, roi: Box?, mode: Int = 0): CountResult? {
+    /** hint: an expected number of packets (from the online reading), 0 = none. */
+    fun count(gray: FloatArray, w: Int, h: Int, roi: Box?, mode: Int = 0, hint: Int = 0): CountResult? {
         val outer = java.util.concurrent.Executors.newFixedThreadPool(2)
         try {
             val jobs = ArrayList<java.util.concurrent.Future<CountResult?>>()
-            if (mode != 2) jobs += outer.submit<CountResult?> { runOrient(gray, w, h, roi, false) }
+            if (mode != 2) jobs += outer.submit<CountResult?> { runOrient(gray, w, h, roi, false, hint) }
             if (mode != 1) jobs += outer.submit<CountResult?> {
-                runOrient(transpose(gray, w, h), h, w, roi?.let { Box(it.t, it.l, it.b, it.r) }, true)
+                runOrient(transpose(gray, w, h), h, w, roi?.let { Box(it.t, it.l, it.b, it.r) }, true, hint)
             }
-            return pick(jobs.mapNotNull { it.get() })
+            val all = jobs.mapNotNull { it.get() }
+            return if (hint > 0) all.minByOrNull { abs(it.count - hint) } else pick(all)
         } finally { outer.shutdown() }
     }
 
@@ -62,12 +64,12 @@ object LensCounter {
         return out.maxByOrNull { it.confidence * ln(1.0 + it.count).toFloat() }
     }
 
-    private fun runOrient(g: FloatArray, w: Int, h: Int, roi: Box?, transposed: Boolean): CountResult? {
+    private fun runOrient(g: FloatArray, w: Int, h: Int, roi: Box?, transposed: Boolean, hint: Int = 0): CountResult? {
         val G = gradX(g, w, h)
         val E = edgeMap(G)
         val box0 = roi?.clip(w, h) ?: autoBox(E, w, h) ?: return null
         if (box0.w < 20 || box0.h < 4) return null
-        var (best, conf) = vote(E, w, h, box0, G, g) ?: return null
+        var (best, conf) = vote(E, w, h, box0, G, g, hint) ?: return null
         var box = box0
         // keep only the rows where the separators really are edges, then count again on that band
         rows(G, w, h, best, box0)?.let { (t0, b0) ->
@@ -76,7 +78,7 @@ object LensCounter {
             val b = if (roi != null) min(b0, box0.b) else b0
             if (b - t >= 6 && (abs(t - box0.t) > 2 || abs(b - box0.b) > 2)) {
                 val nb = Box(box0.l, t, box0.r, b)
-                vote(E, w, h, nb, G, g)?.let { box = nb; best = it.first; conf = it.second }
+                vote(E, w, h, nb, G, g, hint)?.let { box = nb; best = it.first; conf = it.second }
             }
         }
         val pts = ArrayList<FloatArray>()
@@ -105,7 +107,7 @@ object LensCounter {
     }
 
     /** Sub-bands each count; the number most of them agree on wins. */
-    private fun vote(G: FloatArray, w: Int, h: Int, box: Box, Graw: FloatArray, g: FloatArray): Pair<Band, Float>? {
+    private fun vote(G: FloatArray, w: Int, h: Int, box: Box, Graw: FloatArray, g: FloatArray, hint: Int = 0): Pair<Band, Float>? {
         val bh = box.h
         val spans = ArrayList<IntArray>()
         spans += intArrayOf(box.t, box.b)
@@ -117,14 +119,15 @@ object LensCounter {
         // two independent readings per sub-band: how much of each line is edge, and the median edge strength along it
         val jobs = ArrayList<java.util.concurrent.Callable<Band?>>()
         for (sp in spans) for (raw in 0..1) jobs += java.util.concurrent.Callable {
-            analyze(G, w, h, box.l, box.r, sp[0], sp[1], if (raw == 1) Graw else null)?.takeIf { it.seps.size >= 2 }?.also {
+            analyze(G, w, h, box.l, box.r, sp[0], sp[1], if (raw == 1) Graw else null, hint)?.takeIf { it.seps.size >= 2 }?.also {
                 trimEnds(Graw, w, h, it); fixEnds(g, Graw, w, h, it)
             }
         }
         val res = pool.invokeAll(jobs).mapNotNull { it.get() }
         if (res.isEmpty()) return null
         val groups = res.groupBy { packets(it.seps, it.period) }
-        val win = groups.maxByOrNull { (_, v) -> v.sumOf { it.strength.toDouble() } }!!
+        val win = if (hint > 0) groups.minWithOrNull(compareBy<Map.Entry<Int, List<Band>>> { abs(it.key - hint) }.thenByDescending { it.value.sumOf { b -> b.strength.toDouble() } })!!
+        else groups.maxByOrNull { (_, v) -> v.sumOf { it.strength.toDouble() } }!!
         val best = win.value.maxByOrNull { it.strength }!!
         val agree = win.value.size.toFloat() / res.size
         return best to (best.strength * (0.55f + 0.45f * agree)).coerceIn(0f, 1f)
@@ -330,7 +333,7 @@ object LensCounter {
     }
 
     /** G: edge map used for tilt and (when Gm is null) the profile; Gm: raw gradient, profiled by its median along each line. */
-    private fun analyze(G: FloatArray, w: Int, h: Int, x0: Int, x1: Int, y0: Int, y1: Int, Gm: FloatArray? = null): Band? {
+    private fun analyze(G: FloatArray, w: Int, h: Int, x0: Int, x1: Int, y0: Int, y1: Int, Gm: FloatArray? = null, hint: Int = 0): Band? {
         val W = x1 - x0
         if (W < 20 || y1 - y0 < 3) return null
         val yc = (y0 + y1) / 2f
@@ -360,7 +363,10 @@ object LensCounter {
         // median along each candidate line: only edges that run through most of the band count
         val p = if (Gm != null) profile(Gm, w, x0, x1, y0, y1, yc, al, be, robust = true) else profile(G, w, x0, x1, y0, y1, yc, al, be)
         val d = detrend(p, max(9, W / 3))
-        val cands = periods(d) ?: return null
+        val cands = (periods(d) ?: emptyList()).toMutableList()
+        // the expected number of packets gives one more candidate width
+        if (hint > 1) cands += (W * 0.95f / hint) to 0.3f
+        if (cands.isEmpty()) return null
         var P = 0f; var r = 0f; var seps: FloatArray? = null; var bestScore = -1e9f
         val sm0 = HashMap<Int, FloatArray>()
         // one common fine-scale yardstick for judging every candidate width
@@ -374,6 +380,8 @@ object LensCounter {
             var sc = 0f
             val zz = zc ?: z
             for (x in sp) sc += zz[x.roundToInt().coerceIn(0, zz.size - 1)] - 0.8f
+            // with an expected number, being close to it matters most
+            if (hint > 0) sc -= 4f * abs(packets(sp, Pc) - hint)
             if (sc > bestScore) { bestScore = sc; P = Pc; r = rc; seps = sp }
         }
         if (seps == null) return null

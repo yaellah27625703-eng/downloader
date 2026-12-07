@@ -39,6 +39,14 @@ class MainActivity : Activity() {
     private lateinit var pairBox: CheckBox
 
     private val work = Executors.newSingleThreadExecutor()
+    private val net = Executors.newSingleThreadExecutor()
+    private var localRes: CountResult? = null
+    private var ai: AiResult? = null
+    private lateinit var chips: LinearLayout
+    private lateinit var chipAi: TextView
+    private lateinit var chipLocal: TextView
+    private lateinit var keyTxt: TextView
+    private lateinit var onlineBox: CheckBox
     private val ui = Handler(Looper.getMainLooper())
     private var gray: FloatArray? = null
     private var gw = 0
@@ -90,6 +98,13 @@ class MainActivity : Activity() {
         res.addView(subTxt)
         confTxt = text("", 13f, soft).apply { gravity = Gravity.CENTER; setPadding(0, dp(4f), 0, 0) }
         res.addView(confTxt)
+        chips = row(
+            button("🌐 الذكي") { ai?.let { showAi(it) } },
+            button("📐 المحلي") { localRes?.let { show(it, local = true) } }
+        ).apply { visibility = View.GONE }
+        chipAi = chips.getChildAt(0) as TextView
+        chipLocal = chips.getChildAt(1) as TextView
+        res.addView(chips, lp(top = 10f))
         col.addView(res, lp(top = 14f))
 
         // actions
@@ -109,7 +124,7 @@ class MainActivity : Activity() {
 
         col.addView(row(
             button("↻  تبديل الاتجاه") { recount(flip = true) },
-            button("✨  عدّ تلقائي من جديد") { roi = null; view.resetZoom(); recount() }
+            button("🌐  عدّ ذكي من جديد") { roi = null; view.resetZoom(); recount(); startAi(force = true) }
         ), lp(top = 10f))
         col.addView(row(
             button("🔍  الحجم الأصلي") { view.resetZoom() },
@@ -135,6 +150,29 @@ class MainActivity : Activity() {
             button("تصفير المجموع") { prefs.edit().putInt("total", 0).putInt("cartons", 0).apply(); showTotal() }
         ), lp(top = 6f))
         col.addView(tot, lp(top = 14f))
+
+        // online counting settings
+        val netCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = round(card, 18f); setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
+        }
+        onlineBox = CheckBox(this).apply {
+            text = "العدّ الذكي عبر الإنترنت (أدق)"
+            setTextColor(Color.WHITE); textSize = 15f
+            buttonTintList = android.content.res.ColorStateList.valueOf(mint)
+            isChecked = prefs.getBoolean("online", true)
+            setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("online", v).apply(); if (v) startAi() }
+        }
+        netCard.addView(onlineBox)
+        keyTxt = text("", 13f, soft).apply { setLineSpacing(0f, 1.2f) }
+        netCard.addView(keyTxt, lp(top = 4f))
+        netCard.addView(row(
+            button("🔑  مفتاح Gemini") { keyDialog() },
+            button("احصل على مفتاح مجاني") {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) } catch (e: Exception) { toast("تعذّر فتح المتصفح") }
+            }
+        ), lp(top = 8f))
+        col.addView(netCard, lp(top = 14f))
+        showKey()
 
         setContentView(ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true; addView(col) })
 
@@ -202,7 +240,9 @@ class MainActivity : Activity() {
                 if (my != job) return@post
                 gray = g; gw = ww; gh = hh; k = b.width / ww.toFloat(); roi = null
                 view.bitmap = b
-                show(r)
+                ai = null; chips.visibility = View.GONE
+                show(r, local = true)
+                startAi()
             }
         }
     }
@@ -242,13 +282,16 @@ class MainActivity : Activity() {
         busy.visibility = View.VISIBLE
         work.execute {
             val r = try { LensCounter.count(g, gw, gh, box, mode) } catch (e: Throwable) { null }
-            ui.post { if (my == job) show(r) }
+            ui.post { if (my == job) show(r, local = true) }
         }
     }
 
-    private fun show(r: CountResult?) {
+    private fun show(r: CountResult?, local: Boolean) {
         busy.visibility = View.GONE
         manual = false
+        if (local) localRes = r
+        showingAi = false
+        if (chips.visibility == View.VISIBLE) chipLocal.text = "📐 المحلي: ${r?.count ?: 0}"
         view.points.clear()
         if (r == null) {
             view.seps = emptyList(); view.box = null
@@ -271,6 +314,104 @@ class MainActivity : Activity() {
         showCount()
     }
 
+    private var showingAi = false
+    private var aiJob = 0
+
+    // ---------- online counting ----------
+
+    private fun startAi(force: Boolean = false) {
+        val bm = view.bitmap ?: return
+        if (!onlineBox.isChecked) return
+        if (ai != null && !force) return
+        val my = job
+        val mine = ++aiJob
+        val key = prefs.getString("geminiKey", "") ?: ""
+        if (!showingAi) { confTxt.text = "🌐 جارٍ العدّ الذكي عبر الإنترنت…"; confTxt.setTextColor(soft) }
+        net.execute {
+            val res = try {
+                AiCounter.count(bm, key, prefs.getString("geminiModel", "") ?: "") { prefs.edit().putString("geminiModel", it).apply() }
+            } catch (e: AiException) { ui.post { if (my == job && mine == aiJob) aiFailed(e.message ?: "") }; return@execute
+            } catch (e: Throwable) { ui.post { if (my == job && mine == aiJob) aiFailed("تعذّر العدّ الذكي") }; return@execute }
+            // independent check: the on-phone counter, inside the box the online reading found
+            val g = gray
+            val check = if (g != null && res.box != null) {
+                val bx = res.box
+                try {
+                    LensCounter.count(g, gw, gh, Box((bx.left / k).toInt(), (bx.top / k).toInt(), (bx.right / k).toInt() + 1, (bx.bottom / k).toInt() + 1), 0)
+                } catch (e: Throwable) { null }
+            } else null
+            ui.post {
+                if (my != job || mine != aiJob) return@post
+                if (res.count <= 0) { aiFailed("لم يجد الذكاء الاصطناعي أغلفة في الصورة"); return@post }
+                ai = res
+                if (check != null) localRes = check
+                showAi(res)
+            }
+        }
+    }
+
+    private fun aiFailed(msg: String) {
+        if (showingAi) return
+        confTxt.text = "🌐 $msg — المعروض هو العدّ المحلي"
+        confTxt.setTextColor(0xFFFFB74D.toInt())
+    }
+
+    private fun showAi(r: AiResult) {
+        manual = false
+        showingAi = true
+        view.points.clear()
+        for (p in r.points) view.points += PointF(p[0], p[1])
+        val xs = r.points.map { it[0] }; val ys = r.points.map { it[1] }
+        val stacked = r.points.size > 1 && (ys.max() - ys.min()) > (xs.max() - xs.min())
+        view.vertical = !stacked
+        view.sortPoints()
+        val gaps = (1 until view.points.size).map {
+            val a = view.points[it - 1]; val b = view.points[it]
+            kotlin.math.hypot(a.x - b.x, a.y - b.y)
+        }.sorted()
+        if (gaps.isNotEmpty()) view.pitch = gaps[gaps.size / 2]
+        view.seps = emptyList()
+        view.box = r.box
+        view.invalidate()
+        showCount()
+        val loc = localRes?.count
+        chips.visibility = View.VISIBLE
+        chipAi.text = "🌐 الذكي: ${r.count}"
+        chipLocal.text = "📐 المحلي: ${loc ?: "—"}"
+        val extra = if (r.note.isNotBlank()) " (${r.note})" else ""
+        if (loc == r.count) {
+            confTxt.text = "✅ العدّ الذكي (${r.source}) يطابق العدّ المحلي$extra"; confTxt.setTextColor(mint)
+        } else {
+            confTxt.text = "🌐 عدّ ${r.source}: ${r.count}، والعدّ المحلي: ${loc ?: "—"}$extra — راجع الأرقام وصحّحها باللمس"
+            confTxt.setTextColor(0xFFFFD54F.toInt())
+        }
+    }
+
+    private fun keyDialog() {
+        val e = EditText(this).apply {
+            hint = "الصق مفتاح Gemini هنا (يبدأ بـ AIza)"
+            setText(prefs.getString("geminiKey", ""))
+            setSingleLine(); textDirection = View.TEXT_DIRECTION_LTR
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("مفتاح Gemini المجاني")
+            .setMessage("بالمفتاح يعدّ Gemini الأغلفة بدقة أعلى. احصل عليه مجانًا من Google AI Studio ثم الصقه هنا.")
+            .setView(e)
+            .setPositiveButton("حفظ") { _, _ ->
+                prefs.edit().putString("geminiKey", e.text.toString().trim()).putString("geminiModel", "").apply()
+                showKey(); ai = null; startAi(force = true)
+            }
+            .setNeutralButton("حذف") { _, _ -> prefs.edit().remove("geminiKey").apply(); showKey() }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showKey() {
+        val has = !prefs.getString("geminiKey", "").isNullOrBlank()
+        keyTxt.text = if (has) "✅ مفتاح Gemini محفوظ: يُعدّ كل كرتون بنظرتين (الصورة كاملة ثم الأغلفة عن قرب)"
+        else "بلا مفتاح: نموذج مجاني أضعف. أضف مفتاح Gemini المجاني لدقة أعلى بكثير."
+    }
+
     private fun packets() = view.points.size
 
     private fun lenses() = packets() * if (pairBox.isChecked) 2 else 1
@@ -283,6 +424,7 @@ class MainActivity : Activity() {
             val pairs = n / 2
             if (n % 2 == 0) "$l عدسة • $pairs زوج" else "$l عدسة • $pairs زوج + عدسة مفردة"
         }
+        if (showingAi && !manual) return
         when {
             manual -> { confTxt.text = "✍️ عدد معدَّل يدويًا"; confTxt.setTextColor(mint) }
             lastConf >= 0.45f -> { confTxt.text = "✅ ثقة عالية — راجع الأرقام بنظرة سريعة"; confTxt.setTextColor(mint) }
