@@ -1,0 +1,354 @@
+package com.vadila.lenscount
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.*
+import androidx.core.content.FileProvider
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class MainActivity : Activity() {
+
+    private val bg = 0xFF0F1715.toInt()
+    private val card = 0xFF1A2623.toInt()
+    private val mint = 0xFF8FE3C0.toInt()
+    private val ink = 0xFF0E1A17.toInt()
+    private val soft = 0xFF9DB0AA.toInt()
+
+    private lateinit var view: CountView
+    private lateinit var bigNum: TextView
+    private lateinit var subTxt: TextView
+    private lateinit var confTxt: TextView
+    private lateinit var totalTxt: TextView
+    private lateinit var busy: ProgressBar
+    private lateinit var pairBox: CheckBox
+
+    private val work = Executors.newSingleThreadExecutor()
+    private val ui = Handler(Looper.getMainLooper())
+    private var gray: FloatArray? = null
+    private var gw = 0
+    private var gh = 0
+    /** display pixels per working pixel */
+    private var k = 1f
+    private var roi: Box? = null
+    private var shotUri: Uri? = null
+    private var job = 0
+    private var manual = false
+    private var lastConf = 0f
+    private val prefs by lazy { getSharedPreferences("lens", MODE_PRIVATE) }
+
+    private fun dp(v: Float) = (v * resources.displayMetrics.density).roundToInt()
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        shotUri = state?.getParcelable("shot")
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(16f), dp(14f), dp(16f), dp(24f))
+        }
+
+        // header
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(this).apply {
+            text = "◉"; textSize = 24f; setTextColor(ink); gravity = Gravity.CENTER
+            background = round(mint, 14f)
+        }, LinearLayout.LayoutParams(dp(52f), dp(52f)))
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12f), 0, dp(12f), 0) }
+        titles.addView(text("الفضيلة | عدّاد العدسات", 21f, Color.WHITE, bold = true))
+        titles.addView(text("عدّ ذكي بالتصوير • سريع • يعمل دون إنترنت", 13f, soft))
+        head.addView(titles)
+        col.addView(head)
+
+        // result card
+        val res = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = round(card, 18f); setPadding(dp(12f), dp(14f), dp(12f), dp(14f))
+        }
+        res.addView(text("عدد الأغلفة (العدسات)", 14f, soft).apply { gravity = Gravity.CENTER })
+        bigNum = text("—", 60f, mint, bold = true).apply { gravity = Gravity.CENTER }
+        res.addView(bigNum)
+        subTxt = text("صوّر الكرتون من الأعلى ليظهر صف الأغلفة كاملًا", 14f, Color.WHITE).apply { gravity = Gravity.CENTER }
+        res.addView(subTxt)
+        confTxt = text("", 13f, soft).apply { gravity = Gravity.CENTER; setPadding(0, dp(4f), 0, 0) }
+        res.addView(confTxt)
+        col.addView(res, lp(top = 14f))
+
+        // actions
+        col.addView(row(
+            button("📷  تصوير كرتون", primary = true) { takePhoto() },
+            button("🖼️  اختيار صورة") { pickImage() }
+        ), lp(top = 12f))
+
+        // photo
+        val frame = FrameLayout(this).apply { background = round(card, 18f); setPadding(dp(6f), dp(6f), dp(6f), dp(6f)) }
+        view = CountView(this)
+        frame.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        busy = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
+        frame.addView(busy, FrameLayout.LayoutParams(dp(48f), dp(48f), Gravity.CENTER))
+        col.addView(frame, lp(top = 12f))
+        col.addView(text("• اسحب بإصبعك مستطيلًا حول صف الأغلفة لعدّه بدقة أكبر\n• المس رقمًا لحذفه، أو المس غلافًا بلا رقم لإضافته\n• بإصبعين: تكبير الصورة للتحقق", 13f, soft).apply { setLineSpacing(0f, 1.25f) }, lp(top = 8f))
+
+        col.addView(row(
+            button("↻  تبديل الاتجاه") { recount(flip = true) },
+            button("✨  عدّ تلقائي من جديد") { roi = null; view.resetZoom(); recount() }
+        ), lp(top = 10f))
+        col.addView(row(
+            button("🔍  الحجم الأصلي") { view.resetZoom() },
+            button("📤  مشاركة النتيجة") { shareResult() }
+        ), lp(top = 8f))
+
+        // running total for a stock count across several cartons
+        val tot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = round(card, 18f); setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
+        }
+        totalTxt = text("", 16f, Color.WHITE, bold = true)
+        tot.addView(totalTxt)
+        pairBox = CheckBox(this).apply {
+            text = "كل غلاف يحتوي زوجًا كاملًا (عدستين)"
+            setTextColor(soft); textSize = 13f
+            buttonTintList = android.content.res.ColorStateList.valueOf(mint)
+            isChecked = prefs.getBoolean("pairPerPacket", false)
+            setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("pairPerPacket", v).apply(); showCount(); showTotal() }
+        }
+        tot.addView(pairBox, lp(top = 4f))
+        tot.addView(row(
+            button("➕  أضف للمجموع", primary = true) { addToTotal() },
+            button("تصفير المجموع") { prefs.edit().putInt("total", 0).putInt("cartons", 0).apply(); showTotal() }
+        ), lp(top = 6f))
+        col.addView(tot, lp(top = 14f))
+
+        setContentView(ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true; addView(col) })
+
+        view.onRegion = { r -> roi = Box((r.left / k).toInt(), (r.top / k).toInt(), (r.right / k).toInt() + 1, (r.bottom / k).toInt() + 1); recount() }
+        view.onEdit = { manual = true; showCount() }
+        showTotal()
+
+        if (intent?.action == Intent.ACTION_SEND) {
+            (intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { load(it) }
+        }
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        shotUri?.let { out.putParcelable("shot", it) }
+    }
+
+    // ---------- picture in ----------
+
+    private fun takePhoto() {
+        val dir = File(cacheDir, "shots").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val f = File(dir, "shot_${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+        shotUri = uri
+        val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try { startActivityForResult(i, 1) } catch (e: Exception) { toast("لا يوجد تطبيق كاميرا على الهاتف") }
+    }
+
+    private fun pickImage() {
+        val i = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        try { startActivityForResult(Intent.createChooser(i, "اختر صورة الكرتون"), 2) } catch (e: Exception) { toast("تعذّر فتح المعرض") }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(req: Int, code: Int, data: Intent?) {
+        super.onActivityResult(req, code, data)
+        if (code != RESULT_OK) return
+        when (req) {
+            1 -> shotUri?.let { load(it) }
+            2 -> data?.data?.let { load(it) }
+        }
+    }
+
+    private fun load(uri: Uri) {
+        val my = ++job
+        busy.visibility = View.VISIBLE
+        bigNum.text = "…"; subTxt.text = "جارٍ العدّ…"; confTxt.text = ""
+        work.execute {
+            val b = try { decode(uri) } catch (e: Throwable) { null }
+            if (b == null) { ui.post { if (my == job) { busy.visibility = View.GONE; bigNum.text = "—"; subTxt.text = "تعذّر فتح الصورة" } }; return@execute }
+            // working copy for the counter (gray, at most 1200 px)
+            val sc = min(1f, 1200f / max(b.width, b.height))
+            val ww = max(1, (b.width * sc).roundToInt()); val hh = max(1, (b.height * sc).roundToInt())
+            val small = if (sc < 1f) Bitmap.createScaledBitmap(b, ww, hh, true) else b
+            val px = IntArray(ww * hh)
+            small.getPixels(px, 0, ww, 0, 0, ww, hh)
+            val g = FloatArray(ww * hh) {
+                val c = px[it]
+                0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255)
+            }
+            val r = try { LensCounter.count(g, ww, hh, null, 0) } catch (e: Throwable) { null }
+            ui.post {
+                if (my != job) return@post
+                gray = g; gw = ww; gh = hh; k = b.width / ww.toFloat(); roi = null
+                view.bitmap = b
+                show(r)
+            }
+        }
+    }
+
+    private fun decode(uri: Uri): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+        if (o.outWidth <= 0) return null
+        var s = 1
+        while (max(o.outWidth, o.outHeight) / (s * 2) >= 1800) s *= 2
+        var b = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = s })
+        } ?: return null
+        val rot = try {
+            contentResolver.openInputStream(uri)?.use {
+                when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> 0
+                }
+            } ?: 0
+        } catch (e: Exception) { 0 }
+        if (rot != 0) b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(rot.toFloat()) }, true)
+        val m = max(b.width, b.height)
+        if (m > 2000) b = Bitmap.createScaledBitmap(b, b.width * 2000 / m, b.height * 2000 / m, true)
+        return b
+    }
+
+    // ---------- counting ----------
+
+    private fun recount(flip: Boolean = false) {
+        val g = gray ?: run { toast("صوّر الكرتون أولًا"); return }
+        val mode = if (flip) (if (view.vertical) 2 else 1) else 0
+        val box = roi
+        val my = ++job
+        busy.visibility = View.VISIBLE
+        work.execute {
+            val r = try { LensCounter.count(g, gw, gh, box, mode) } catch (e: Throwable) { null }
+            ui.post { if (my == job) show(r) }
+        }
+    }
+
+    private fun show(r: CountResult?) {
+        busy.visibility = View.GONE
+        manual = false
+        view.points.clear()
+        if (r == null) {
+            view.seps = emptyList(); view.box = null
+            lastConf = 0f
+            view.invalidate()
+            bigNum.text = "0"
+            subTxt.text = "لم أجد صفًا واضحًا من الأغلفة"
+            confTxt.text = "اسحب مستطيلًا حول صف الأغلفة، أو المس كل غلاف لعدّه يدويًا"
+            confTxt.setTextColor(0xFFFFB74D.toInt())
+            return
+        }
+        for (p in r.points) view.points += PointF(p[0] * k, p[1] * k)
+        view.seps = r.seps.map { floatArrayOf(it[0] * k, it[1] * k, it[2] * k, it[3] * k) }
+        view.box = RectF(r.box.l * k, r.box.t * k, r.box.r * k, r.box.b * k)
+        view.vertical = r.vertical
+        view.pitch = r.period * k
+        view.sortPoints()
+        view.invalidate()
+        lastConf = r.confidence
+        showCount()
+    }
+
+    private fun packets() = view.points.size
+
+    private fun lenses() = packets() * if (pairBox.isChecked) 2 else 1
+
+    private fun showCount() {
+        val n = packets()
+        val l = lenses()
+        bigNum.text = n.toString()
+        subTxt.text = if (pairBox.isChecked) "$l عدسة • $n زوج" else {
+            val pairs = n / 2
+            if (n % 2 == 0) "$l عدسة • $pairs زوج" else "$l عدسة • $pairs زوج + عدسة مفردة"
+        }
+        when {
+            manual -> { confTxt.text = "✍️ عدد معدَّل يدويًا"; confTxt.setTextColor(mint) }
+            lastConf >= 0.45f -> { confTxt.text = "✅ ثقة عالية — راجع الأرقام بنظرة سريعة"; confTxt.setTextColor(mint) }
+            lastConf >= 0.28f -> { confTxt.text = "⚠️ ثقة متوسطة — كبّر الصورة وتحقق من الطرفين"; confTxt.setTextColor(0xFFFFD54F.toInt()) }
+            else -> { confTxt.text = "❗ ثقة منخفضة — اسحب مستطيلًا حول صف الأغلفة فقط"; confTxt.setTextColor(0xFFFFB74D.toInt()) }
+        }
+    }
+
+    // ---------- totals & sharing ----------
+
+    private fun addToTotal() {
+        if (view.points.isEmpty()) { toast("لا يوجد عدد لإضافته"); return }
+        val t = prefs.getInt("total", 0) + lenses()
+        val c = prefs.getInt("cartons", 0) + 1
+        prefs.edit().putInt("total", t).putInt("cartons", c).apply()
+        showTotal()
+        toast("أُضيف ${lenses()} إلى المجموع")
+    }
+
+    private fun showTotal() {
+        val t = prefs.getInt("total", 0)
+        val c = prefs.getInt("cartons", 0)
+        totalTxt.text = "المجموع: $t عدسة (${t / 2} زوج) — من $c كرتون"
+    }
+
+    private fun shareResult() {
+        val title = "${packets()} غلاف • ${lenses()} عدسة"
+        val bm = view.renderResult(title) ?: run { toast("صوّر الكرتون أولًا"); return }
+        work.execute {
+            val dir = File(cacheDir, "out").apply { mkdirs() }
+            val f = File(dir, "lens_count.jpg")
+            f.outputStream().use { bm.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+            ui.post {
+                val i = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
+                    .putExtra(Intent.EXTRA_TEXT, "عدّاد الفضيلة: $title").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(i, "مشاركة النتيجة"))
+            }
+        }
+    }
+
+    // ---------- small UI helpers ----------
+
+    private fun round(color: Int, r: Float) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
+
+    private fun text(s: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = s; textSize = size; setTextColor(color)
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    private fun button(s: String, primary: Boolean = false, onClick: () -> Unit) = TextView(this).apply {
+        text = s; textSize = 15f; gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(if (primary) ink else Color.WHITE)
+        background = round(if (primary) mint else 0xFF2C3B37.toInt(), 16f)
+        setPadding(dp(8f), dp(14f), dp(8f), dp(14f))
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun row(a: View, b: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(a, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(5f) })
+        addView(b, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(5f) })
+    }
+
+    private fun lp(top: Float = 0f) = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(top) }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+}

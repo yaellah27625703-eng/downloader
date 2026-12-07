@@ -1,0 +1,666 @@
+package com.vadila.lenscount
+
+import kotlin.math.*
+
+/** Rectangle in working-image pixels (right/bottom exclusive). */
+class Box(val l: Int, val t: Int, val r: Int, val b: Int) {
+    val w get() = r - l
+    val h get() = b - t
+    fun clip(W: Int, H: Int) = Box(l.coerceIn(0, W - 1), t.coerceIn(0, H - 1), r.coerceIn(1, W), b.coerceIn(1, H))
+}
+
+class CountResult(
+    val count: Int,
+    /** one dot per packet: [x, y] in working-image pixels */
+    val points: List<FloatArray>,
+    /** separator lines between packets: [x1, y1, x2, y2] */
+    val seps: List<FloatArray>,
+    val box: Box,
+    /** true = packets stand side by side (separators run vertically) */
+    val vertical: Boolean,
+    val period: Float,
+    /** 0..1 */
+    val confidence: Float
+)
+
+private class Band(
+    var seps: FloatArray, val al: Float, val be: Float, val x0: Int, val yc: Float, val y0: Int, val y1: Int,
+    val period: Float, val strength: Float
+) {
+    /** tilt (dx per dy) of the packet edges at column x: grows linearly across the row (perspective) */
+    fun slope(x: Float) = al + be * (x - x0)
+    fun xAt(sep: Float, y: Float) = sep + (y - yc) * slope(sep)
+}
+
+/**
+ * Counts packets (lens envelopes) standing in a row, entirely on the phone.
+ * The row is found as the band whose edge profile repeats most regularly; the tilt is found by
+ * shearing the band until the packet edges line up; the packet width comes from the autocorrelation
+ * of the edge profile, and every separator is then placed by dynamic programming (one separator per
+ * packet width, tolerant to perspective and missing edges). Sub-bands vote on the final number.
+ */
+object LensCounter {
+
+    private val pool = java.util.concurrent.Executors.newFixedThreadPool(max(2, Runtime.getRuntime().availableProcessors())) { r ->
+        Thread(r, "lens-count").apply { isDaemon = true }
+    }
+
+    /** gray: luminance, row-major w*h. mode: 0 = auto, 1 = packets side by side, 2 = packets stacked. */
+    fun count(gray: FloatArray, w: Int, h: Int, roi: Box?, mode: Int = 0): CountResult? {
+        val outer = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val jobs = ArrayList<java.util.concurrent.Future<CountResult?>>()
+            if (mode != 2) jobs += outer.submit<CountResult?> { runOrient(gray, w, h, roi, false) }
+            if (mode != 1) jobs += outer.submit<CountResult?> {
+                runOrient(transpose(gray, w, h), h, w, roi?.let { Box(it.t, it.l, it.b, it.r) }, true)
+            }
+            return pick(jobs.mapNotNull { it.get() })
+        } finally { outer.shutdown() }
+    }
+
+    private fun pick(out: List<CountResult>): CountResult? {
+        return out.maxByOrNull { it.confidence * ln(1.0 + it.count).toFloat() }
+    }
+
+    private fun runOrient(g: FloatArray, w: Int, h: Int, roi: Box?, transposed: Boolean): CountResult? {
+        val G = gradX(g, w, h)
+        val E = edgeMap(G)
+        val box0 = roi?.clip(w, h) ?: autoBox(E, w, h) ?: return null
+        if (box0.w < 20 || box0.h < 4) return null
+        var (best, conf) = vote(E, w, h, box0, G, g) ?: return null
+        var box = box0
+        // keep only the rows where the separators really are edges, then count again on that band
+        rows(G, w, h, best, box0)?.let { (t0, b0) ->
+            // a box drawn by hand is a hard limit; the automatic one may grow to the packets' real top and bottom
+            val t = if (roi != null) max(t0, box0.t) else t0
+            val b = if (roi != null) min(b0, box0.b) else b0
+            if (b - t >= 6 && (abs(t - box0.t) > 2 || abs(b - box0.b) > 2)) {
+                val nb = Box(box0.l, t, box0.r, b)
+                vote(E, w, h, nb, G, g)?.let { box = nb; best = it.first; conf = it.second }
+            }
+        }
+        val pts = ArrayList<FloatArray>()
+        val segs = ArrayList<FloatArray>()
+        val s = best.seps
+        val P = best.period
+        for (i in s.indices) {
+            val x = s[i]
+            segs += floatArrayOf(best.xAt(x, best.y0.toFloat()), best.y0.toFloat(), best.xAt(x, best.y1.toFloat()), best.y1.toFloat())
+            if (i > 0) {
+                val k = max(1, ((x - s[i - 1]) / P).roundToInt())
+                for (j in 0 until k) pts += floatArrayOf(s[i - 1] + (x - s[i - 1]) * (j + 0.5f) / k, best.yc)
+            }
+        }
+        val shown = Box(
+            max(box.l, (s.first() - P / 2).toInt()), box.t,
+            min(box.r, (s.last() + P / 2).toInt() + 1), box.b
+        )
+        return if (!transposed) CountResult(pts.size, pts, segs, shown, true, P, conf)
+        else CountResult(
+            pts.size,
+            pts.map { floatArrayOf(it[1], it[0]) },
+            segs.map { floatArrayOf(it[1], it[0], it[3], it[2]) },
+            Box(shown.t, shown.l, shown.b, shown.r), false, P, conf
+        )
+    }
+
+    /** Sub-bands each count; the number most of them agree on wins. */
+    private fun vote(G: FloatArray, w: Int, h: Int, box: Box, Graw: FloatArray, g: FloatArray): Pair<Band, Float>? {
+        val bh = box.h
+        val spans = ArrayList<IntArray>()
+        spans += intArrayOf(box.t, box.b)
+        if (bh >= 30) {
+            spans += intArrayOf(box.t, box.t + bh / 2)
+            spans += intArrayOf(box.t + bh / 4, box.t + 3 * bh / 4)
+            spans += intArrayOf(box.b - bh / 2, box.b)
+        }
+        // two independent readings per sub-band: how much of each line is edge, and the median edge strength along it
+        val jobs = ArrayList<java.util.concurrent.Callable<Band?>>()
+        for (sp in spans) for (raw in 0..1) jobs += java.util.concurrent.Callable {
+            analyze(G, w, h, box.l, box.r, sp[0], sp[1], if (raw == 1) Graw else null)?.takeIf { it.seps.size >= 2 }?.also {
+                trimEnds(Graw, w, h, it); fixEnds(g, Graw, w, h, it)
+            }
+        }
+        val res = pool.invokeAll(jobs).mapNotNull { it.get() }
+        if (res.isEmpty()) return null
+        val groups = res.groupBy { packets(it.seps, it.period) }
+        val win = groups.maxByOrNull { (_, v) -> v.sumOf { it.strength.toDouble() } }!!
+        val best = win.value.maxByOrNull { it.strength }!!
+        val agree = win.value.size.toFloat() / res.size
+        return best to (best.strength * (0.55f + 0.45f * agree)).coerceIn(0f, 1f)
+    }
+
+    private fun packets(s: FloatArray, P: Float): Int {
+        var c = 0
+        for (i in 1 until s.size) c += max(1, ((s[i] - s[i - 1]) / P).roundToInt())
+        return c
+    }
+
+    private fun gAt(G: FloatArray, w: Int, x: Float, y: Int): Float {
+        val xi = x.roundToInt()
+        if (xi < 1 || xi >= w - 1) return 0f
+        val r = y * w
+        return max(G[r + xi], max(G[r + xi - 1], G[r + xi + 1]))
+    }
+
+    /**
+     * Rows where the separators are clearly stronger edges than the packet middles, followed up and down
+     * from the band through the whole picture: this gives the true top and bottom of the row of packets.
+     */
+    private fun rows(G: FloatArray, w: Int, h: Int, band: Band, box: Box): Pair<Int, Int>? {
+        val s = band.seps
+        if (s.size < 3) return null
+        val ratio = FloatArray(h)
+        for (y in 0 until h) {
+            val yf = y.toFloat()
+            var se = 0f; var mi = 0f
+            for (i in s.indices) {
+                se += gAt(G, w, band.xAt(s[i], yf), y)
+                if (i > 0) mi += gAt(G, w, band.xAt((s[i - 1] + s[i]) / 2f, yf), y)
+            }
+            se /= s.size; mi /= (s.size - 1)
+            ratio[y] = (se + 1f) / (mi + 1f) * if (se < 4f) 0.5f else 1f
+        }
+        val r = smooth(ratio, 3)
+        val ok = BooleanArray(h) { r[it] > 1.12f }
+        val gap = max(3, (band.period / 3).toInt())
+        // close short gaps
+        var i = 0
+        while (i < h) {
+            if (!ok[i]) {
+                var j = i
+                while (j < h && !ok[j]) j++
+                if (i > 0 && j < h && j - i <= gap) for (k in i until j) ok[k] = true
+                i = j
+            } else i++
+        }
+        var bs = -1; var bl = 0; var st = -1
+        for (k in 0..h) {
+            if (k < h && ok[k]) { if (st < 0) st = k }
+            else if (st >= 0) {
+                val overlap = min(k, box.b) - max(st, box.t)
+                if (overlap > 0 && k - st > bl) { bl = k - st; bs = st }
+                st = -1
+            }
+        }
+        if (bs < 0) return null
+        return bs to (bs + bl)
+    }
+
+    private fun trimEnds(G: FloatArray, w: Int, h: Int, band: Band) {
+        val s = band.seps
+        if (s.size < 4) return
+        val P = band.period
+        val c = FloatArray(s.size) { i ->
+            lineStrength(G, w, band, s[i]) - 0.5f * (lineStrength(G, w, band, s[i] - P / 2) + lineStrength(G, w, band, s[i] + P / 2))
+        }
+        val med = c.sorted()[c.size / 2]
+        var a = 0; var b = s.size - 1
+        while (b - a >= 3 && c[a] < 0.3f * med) a++
+        while (b - a >= 3 && c[b] < 0.3f * med) b--
+        if (a > 0 || b < s.size - 1) band.seps = s.copyOfRange(a, b + 1)
+    }
+
+    private fun lineStrength(G: FloatArray, w: Int, band: Band, x: Float): Float {
+        var t = 0f
+        for (y in band.y0 until band.y1) t += gAt(G, w, band.xAt(x, y.toFloat()), y)
+        return t / max(1, band.y1 - band.y0)
+    }
+
+    /** Mean brightness and texture of the strip between two separators. */
+    private fun stripLook(g: FloatArray, G: FloatArray, w: Int, band: Band, a: Float, b: Float): FloatArray {
+        var sg = 0.0; var sG = 0.0; var c = 0
+        val n = max(5, (b - a).toInt())
+        for (j in (n / 5)..(n - n / 5)) {
+            val x = a + (b - a) * j / n
+            var y = band.y0
+            while (y < band.y1) {
+                val xi = band.xAt(x, y.toFloat()).roundToInt()
+                if (xi in 1 until w - 1) { sg += g[y * w + xi]; sG += G[y * w + xi]; c++ }
+                y += 2
+            }
+        }
+        return if (c == 0) floatArrayOf(0f, 0f) else floatArrayOf((sg / c).toFloat(), (sG / c).toFloat())
+    }
+
+    /** Ends of the row: merge a sliver, and add an end packet whose outer edge the chain missed. */
+    private fun fixEnds(g: FloatArray, G: FloatArray, w: Int, h: Int, band: Band) {
+        val P = band.period
+        var s = band.seps.toMutableList()
+        if (s.size < 4) return
+        fun str(x: Float) = lineStrength(G, w, band, x)
+        // what a packet looks like here
+        val looks = (1 until s.size).map { stripLook(g, G, w, band, s[it - 1], s[it]) }
+        val br = looks.map { it[0] }.sorted(); val tx = looks.map { it[1] }.sorted()
+        val q = { l: List<Float>, f: Float -> l[((l.size - 1) * f).roundToInt()] }
+        val bLo = q(br, 0.1f); val bHi = q(br, 0.9f); val tLo = q(tx, 0.1f)
+        val spread = max(12f, (bHi - bLo))
+        val med = s.map { str(it) }.sorted()[s.size / 2]
+        fun likePacket(a: Float, b: Float): Boolean {
+            val l = stripLook(g, G, w, band, a, b)
+            return l[0] >= bLo - 0.35f * spread && l[0] <= bHi + 0.35f * spread && l[1] >= 0.6f * tLo
+        }
+        val pm = q(br, 0.5f)
+        // robust spread (median deviation): a few odd strips at the ends must not widen it
+        val mad = br.map { abs(it - pm) }.sorted()[br.size / 2]
+        val sr = max(12f, 2.2f * mad)
+        fun alien(a: Float, b: Float): Boolean {
+            val l = stripLook(g, G, w, band, a, b)
+            val off = abs(l[0] - pm)
+            return off > 1.5f * sr + 12f || (l[1] < 0.3f * tLo && off > sr)
+        }
+        // an end "packet" that is really carton margin or background
+        while (s.size > 3 && alien(s[0], s[1])) s.removeAt(0)
+        while (s.size > 3 && alien(s[s.size - 2], s[s.size - 1])) s.removeAt(s.size - 1)
+        // slivers at the ends
+        if (s[1] - s[0] < 0.72f * P && s.size > 3) { if (str(s[0]) >= str(s[1]) && s[2] - s[0] <= 1.45f * P) s.removeAt(1) else s.removeAt(0) }
+        val m = s.size
+        if (m > 3 && s[m - 1] - s[m - 2] < 0.72f * P) { if (str(s[m - 1]) >= str(s[m - 2]) && s[m - 1] - s[m - 3] <= 1.45f * P) s.removeAt(m - 2) else s.removeAt(m - 1) }
+        while (s.size > 3 && s[1] - s[0] > 1.55f * P && !likePacket(s[0], s[1])) s.removeAt(0)
+        while (s.size > 3 && s[s.size - 1] - s[s.size - 2] > 1.55f * P && !likePacket(s[s.size - 2], s[s.size - 1])) s.removeAt(s.size - 1)
+        for (side in 0..1) {
+            var softUsed = false
+            repeat(2) {
+                val e = if (side == 0) s.first() else s.last()
+                var bx = -1f; var bs = 0f; var bd = 0f
+                var d = 0.7f * P
+                while (d <= 1.5f * P) {
+                    val x = if (side == 0) e - d else e + d
+                    if (x > 2 && x < w - 3) { val v = str(x); if (v > bs) { bs = v; bx = x; bd = d } }
+                    d += 0.5f
+                }
+                // the best edge must be a real peak inside the window, not the window's border
+                if (bd < 0.78f * P) { bx = -1f; bs = 0f }
+                val sgn = if (side == 0) -1f else 1f
+                val strong = bx > 0 && bs >= 0.6f * med && (if (side == 0) likePacket(bx, e) else likePacket(e, bx))
+                // soft outer edge (last packet seen at an angle): the strip looks like a packet, not like what lies beyond
+                var soft = false
+                val o1 = e + sgn * 1.6f * P; val o2 = e + sgn * 2.6f * P
+                if (!strong && min(o1, o2) > 2 && max(o1, o2) < w - 3) {
+                    val i1 = e + sgn * 0.15f * P; val i2 = e + sgn * P
+                    val strip = stripLook(g, G, w, band, min(i1, i2), max(i1, i2))
+                    val out = stripLook(g, G, w, band, min(o1, o2), max(o1, o2))
+                    soft = out[1] < 0.35f * tLo && strip[1] >= 0.33f * tLo && strip[1] >= 2.2f * out[1] &&
+                        abs(out[0] - pm) > 0.8f * sr + 15f && abs(strip[0] - pm) < abs(out[0] - pm) &&
+                        abs(strip[0] - pm) < sr + 45f
+                }
+                        if (!strong && (!soft || softUsed)) return@repeat
+                if (!strong) softUsed = true
+                if (bx < 0 || bs < 0.3f * med) bx = e + sgn * P
+                if (strong && alien(min(e, bx), max(e, bx))) return@repeat
+                if (side == 0) s.add(0, bx) else s.add(bx)
+            }
+        }
+        band.seps = s.toFloatArray()
+    }
+
+    /** Finds the horizontal band that holds the most regular row of packets. */
+    private fun autoBox(G: FloatArray, w: Int, h: Int): Box? {
+        val hb = max(12, h / 8)
+        val step = max(4, hb / 3)
+        val ys = ArrayList<Int>()
+        var y = 0
+        while (y + hb <= h) { ys += y; y += step }
+        if (ys.isEmpty()) return null
+        val per = FloatArray(ys.size)
+        val str = FloatArray(ys.size)
+        val score = FloatArray(ys.size)
+        for ((k, y0) in ys.withIndex()) {
+            val p = shear(G, w, h, 0, w, y0, y0 + hb, coarse = true).second
+            val d = detrend(p, max(9, w / 3))
+            val pr = period(d) ?: continue
+            val (a, b) = activeRange(d, pr.first)
+            val n = (b - a + 1) / pr.first
+            if (n < 3f) continue
+            per[k] = pr.first; str[k] = pr.second
+            score[k] = pr.second * ln(1f + n)
+        }
+        // the row of packets = the tallest run of bands that repeat with the same packet width
+        var bestLo = -1; var bestHi = -1; var bestSum = 0f
+        for (k in ys.indices) {
+            if (score[k] <= 0f) continue
+            var hi = k; var sum = str[k]
+            val P = per[k]
+            while (hi + 1 < ys.size && per[hi + 1] > 0 && abs(per[hi + 1] - P) < 0.15f * P) { hi++; sum += str[hi] }
+            if (sum > bestSum) { bestSum = sum; bestLo = k; bestHi = hi }
+        }
+        if (bestLo < 0) return null
+        val lo = bestLo; val hi = bestHi
+        return Box(0, ys[lo], w, min(h, ys[hi] + hb))
+    }
+
+    /** G: edge map used for tilt and (when Gm is null) the profile; Gm: raw gradient, profiled by its median along each line. */
+    private fun analyze(G: FloatArray, w: Int, h: Int, x0: Int, x1: Int, y0: Int, y1: Int, Gm: FloatArray? = null): Band? {
+        val W = x1 - x0
+        if (W < 20 || y1 - y0 < 3) return null
+        val yc = (y0 + y1) / 2f
+        // tilt per segment, then a straight-line fit across the row (perspective makes it vary)
+        val nseg = when { W >= 360 -> 5; W >= 180 -> 3; else -> 1 }
+        val sw = W / nseg
+        var sx = 0.0; var sy = 0.0; var sxx = 0.0; var sxy = 0.0; var sw8 = 0.0
+        val segS = FloatArray(nseg)
+        for (k in 0 until nseg) {
+            val a = x0 + k * sw
+            val b = if (k == nseg - 1) x1 else a + sw
+            val (sl, v) = bestShear(G, w, h, a, b, y0, y1, coarse = false)
+            segS[k] = sl
+            val xc = (a + b) / 2.0 - x0
+            val wt = max(1e-6, v.toDouble())
+            sx += wt * xc; sy += wt * sl.toDouble(); sxx += wt * xc * xc; sxy += wt * xc * sl.toDouble(); sw8 += wt
+        }
+        var al: Float; var be: Float
+        val den = sw8 * sxx - sx * sx
+        if (nseg == 1 || abs(den) < 1e-9) { al = segS[0]; be = 0f }
+        else {
+            be = ((sw8 * sxy - sx * sy) / den).toFloat()
+            al = ((sy - be * sx) / sw8).toFloat()
+        }
+        val lim = 0.47f
+        if (abs(al) > lim || abs(al + be * W) > lim) { al = al.coerceIn(-lim, lim); be = 0f }
+        // median along each candidate line: only edges that run through most of the band count
+        val p = if (Gm != null) profile(Gm, w, x0, x1, y0, y1, yc, al, be, robust = true) else profile(G, w, x0, x1, y0, y1, yc, al, be)
+        val d = detrend(p, max(9, W / 3))
+        val cands = periods(d) ?: return null
+        var P = 0f; var r = 0f; var seps: FloatArray? = null; var bestScore = -1e9f
+        val sm0 = HashMap<Int, FloatArray>()
+        // one common fine-scale yardstick for judging every candidate width
+        val pMin = cands.minOf { it.first }
+        val zc = prominence(smooth(p, max(1, (pMin / 10f).roundToInt())), pMin)
+        for ((Pc, rc) in cands) {
+            val hw = max(1, (Pc / 10f).roundToInt())
+            val z = prominence(sm0.getOrPut(hw) { smooth(p, hw) }, Pc) ?: continue
+            val sp = place(z, Pc) ?: continue
+            // how well a regular chain at this width explains the profile: only clearly strong edges pay off
+            var sc = 0f
+            val zz = zc ?: z
+            for (x in sp) sc += zz[x.roundToInt().coerceIn(0, zz.size - 1)] - 0.8f
+            if (sc > bestScore) { bestScore = sc; P = Pc; r = rc; seps = sp }
+        }
+        if (seps == null) return null
+        for (i in seps.indices) seps[i] += x0.toFloat()
+        return Band(seps, al, be, x0, yc, y0, y1, P, r)
+    }
+
+    private fun profile(G: FloatArray, w: Int, x0: Int, x1: Int, y0: Int, y1: Int, yc: Float, al: Float, be: Float, robust: Boolean = false): FloatArray {
+        val W = x1 - x0
+        if (robust) {
+            val buf = FloatArray(y1 - y0)
+            return FloatArray(W) { i ->
+                val s = al + be * i
+                var c = 0
+                for (y in y0 until y1) {
+                    val xx = x0 + i + ((y - yc) * s).roundToInt()
+                    if (xx in 1 until w - 1) { val r = y * w + xx; buf[c++] = max(G[r], max(G[r - 1], G[r + 1])) }
+                }
+                if (c == 0) 0f else { java.util.Arrays.sort(buf, 0, c); buf[c / 2] }
+            }
+        }
+        return FloatArray(W) { i ->
+            val s = al + be * i
+            var t = 0f; var c = 0
+            for (y in y0 until y1) {
+                val xx = x0 + i + ((y - yc) * s).roundToInt()
+                if (xx in 0 until w) { t += G[y * w + xx]; c++ }
+            }
+            if (c > 0) t / c else 0f
+        }
+    }
+
+    /** Column profile of edge strength, sheared by every candidate tilt; keeps the sharpest. */
+    private fun bestShear(G: FloatArray, w: Int, h: Int, x0: Int, x1: Int, y0: Int, y1: Int, coarse: Boolean): Pair<Float, Float> =
+        shear(G, w, h, x0, x1, y0, y1, coarse).let { it.first to it.third }
+
+    private fun shear(G: FloatArray, w: Int, h: Int, x0: Int, x1: Int, y0: Int, y1: Int, coarse: Boolean): Triple<Float, FloatArray, Float> {
+        val W = x1 - x0
+        val yc = (y0 + y1) / 2f
+        var bestV = -1.0
+        var bestS = 0f
+        var bestP = FloatArray(W)
+        val stepDeg = if (coarse) 6.0 else 1.5
+        val maxDeg = if (coarse) 12.0 else 21.0
+        var deg = -maxDeg
+        val sum = FloatArray(W)
+        val cnt = IntArray(W)
+        while (deg <= maxDeg + 1e-6) {
+            val s = tan(Math.toRadians(deg)).toFloat()
+            java.util.Arrays.fill(sum, 0f); java.util.Arrays.fill(cnt, 0)
+            for (yy in y0 until y1) {
+                val off = ((yy - yc) * s).roundToInt()
+                val row = yy * w
+                val lo = max(0, -off - x0)
+                val hi = min(W, w - off - x0)
+                var i = lo
+                while (i < hi) { sum[i] += G[row + x0 + i + off]; cnt[i]++; i++ }
+            }
+            val p = FloatArray(W) { if (cnt[it] > 0) sum[it] / cnt[it] else 0f }
+            val d = detrend(p, max(9, W / 3))
+            var v = 0.0
+            for (q in d) v += q * q
+            if (v > bestV) { bestV = v; bestS = s; bestP = p }
+            deg += stepDeg
+        }
+        return Triple(bestS, bestP, (bestV / W).toFloat())
+    }
+
+    /** Dominant repeat length (packet width) and its strength 0..1. */
+    private fun period(d: FloatArray): Pair<Float, Float>? = periods(d)?.first()
+
+    /** Candidate packet widths, most likely first: (width, autocorrelation 0..1). */
+    private fun periods(d: FloatArray): List<Pair<Float, Float>>? {
+        val n = d.size
+        val minL = 4
+        val maxL = min(n / 2, 500)
+        if (maxL <= minL + 2) return null
+        var e0 = 0.0
+        for (v in d) e0 += v * v
+        if (e0 <= 1e-9) return null
+        val m = e0 / n
+        val ac = FloatArray(maxL + 2)
+        for (L in (minL - 1)..(maxL + 1)) {
+            var s = 0.0
+            var i = 0
+            val lim = n - L
+            while (i < lim) { s += d[i] * d[i + L]; i++ }
+            ac[L] = (s / lim / m).toFloat()
+        }
+        val peaks = (minL..maxL).filter { ac[it] > ac[it - 1] && ac[it] >= ac[it + 1] && ac[it] > 0.08f }
+        if (peaks.isEmpty()) return null
+        var best = peaks.maxByOrNull { ac[it] }!!
+        var anchor = -1
+        // sanity anchor: typical spacing between the strong maxima of the profile itself
+        val mx = ArrayList<Int>()
+        var top = 0f
+        for (v in d) if (v > top) top = v
+        for (i in 1 until n - 1) if (d[i] > 0.3f * top && d[i] >= d[i - 1] && d[i] > d[i + 1]) {
+            if (mx.isNotEmpty() && i - mx.last() < minL) { if (d[i] > d[mx.last()]) mx[mx.size - 1] = i } else mx += i
+        }
+        if (mx.size >= 4) {
+            val sp = (1 until mx.size).map { mx[it] - mx[it - 1] }.sorted()
+            val ps = sp[sp.size / 2].toFloat()
+            if (best > 1.6f * ps) {
+                val c = peaks.filter { abs(it - ps) <= max(2f, 0.25f * ps) && ac[it] >= 0.3f * ac[best] }.maxByOrNull { ac[it] }
+                if (c != null) best = c
+            }
+            anchor = peaks.filter { abs(it - ps) <= max(2f, 0.25f * ps) }.maxByOrNull { ac[it] } ?: -1
+        }
+        var changed = true
+        while (changed) {
+            changed = false
+            for (k in 2..4) {
+                val t = best / k.toFloat()
+                val tol = max(2f, t * 0.12f)
+                val c = peaks.filter { abs(it - t) <= tol && ac[it] >= 0.85f * ac[best] }.maxByOrNull { ac[it] }
+                if (c != null && c != best) { best = c; changed = true; break }
+            }
+        }
+        fun refine(L: Int): Pair<Float, Float> {
+            val y1 = ac[L - 1]; val y2 = ac[L]; val y3 = ac[L + 1]
+            val den = y1 - 2 * y2 + y3
+            val off = if (abs(den) > 1e-6f) (0.5f * (y1 - y3) / den).coerceIn(-0.5f, 0.5f) else 0f
+            return (L + off) to y2.coerceIn(0f, 1f)
+        }
+        val out = ArrayList<Int>()
+        fun add(L: Int) { if (L > 0 && out.none { abs(it - L) <= max(2f, 0.1f * L) }) out += L }
+        add(best); add(anchor)
+        for (L in peaks.sortedByDescending { ac[it] }.take(4)) if (ac[L] >= 0.5f * ac[best]) add(L)
+        return out.map { refine(it) }
+    }
+
+    /** Longest stretch where the profile keeps repeating at the packet width. */
+    private fun activeRange(d: FloatArray, P: Float): Pair<Int, Int> {
+        val n = d.size
+        val L = max(2, P.roundToInt())
+        val q = DoubleArray(n + 1)   // prefix of d[i]*d[i+L]
+        val e = DoubleArray(n + 1)   // prefix of d[i]^2
+        for (i in 0 until n) {
+            q[i + 1] = q[i] + if (i + L < n) d[i] * d[i + L].toDouble() else 0.0
+            e[i + 1] = e[i] + d[i] * d[i].toDouble()
+        }
+        val tot = e[n] / n
+        val act = BooleanArray(n)
+        for (x in 0 until n) {
+            val a = max(0, x - L); val b = min(n, x + L + 1)
+            val a2 = max(0, x - 2 * L); val b2 = max(0, b - L)
+            val num = (q[b] - q[a]) + (q[b2] - q[a2])
+            val en = (e[b] - e[a])
+            val den = 2 * en
+            act[x] = den > 1e-9 && num / den > 0.18 && en / (b - a) > 0.12 * tot
+        }
+        // close small gaps
+        var i = 0
+        while (i < n) {
+            if (!act[i]) {
+                var j = i
+                while (j < n && !act[j]) j++
+                if (i > 0 && j < n && j - i <= L) for (k in i until j) act[k] = true
+                i = j
+            } else i++
+        }
+        var bs = 0; var bl = 0; var s = -1
+        for (x in 0..n) {
+            if (x < n && act[x]) { if (s < 0) s = x }
+            else if (s >= 0) { if (x - s > bl) { bl = x - s; bs = s }; s = -1 }
+        }
+        return if (bl < 1.5f * P) 0 to n - 1 else bs to (bs + bl - 1)
+    }
+
+    /**
+     * Dynamic programming over the whole profile: a chain of separators about one packet width apart.
+     * Each separator must beat a threshold, so the chain starts and stops by itself at the row ends.
+     * A gap of about k packet widths (an edge that did not show) counts as k packets.
+     */
+    private fun place(z: FloatArray, P: Float): FloatArray? {
+        val n = z.size
+        val gmin = max(2, floor(0.65 * P).toInt())
+        val gmax = max(gmin + 1, ceil(3.4 * P).toInt())
+        val tau = 0.35f
+        val lam = 3f
+        val miss = 1.6f
+        val f = FloatArray(n)
+        val prev = IntArray(n) { -1 }
+        for (x in 0 until n) {
+            var best = 0f
+            var bp = -1
+            for (g in gmin..gmax) {
+                val y = x - g
+                if (y < 0) break
+                val q = g / P
+                val k = max(1, q.roundToInt())
+                val dd = q - k
+                val c = f[y] - lam * dd * dd - miss * (k - 1)
+                if (c > best) { best = c; bp = y }
+            }
+            // a separator with no edge under it is expensive: the chain must not walk across empty space
+            f[x] = best + if (z[x] < 0.25f) -1.5f else z[x] - tau
+            prev[x] = bp
+        }
+        var end = 0
+        for (x in 1 until n) if (f[x] > f[end]) end = x
+        val out = ArrayList<Float>()
+        var x = end
+        while (x >= 0) {
+            val xm = if (x in 1 until n - 1) {
+                val den = z[x - 1] - 2 * z[x] + z[x + 1]
+                x + if (abs(den) > 1e-6f) (0.5f * (z[x - 1] - z[x + 1]) / den).coerceIn(-0.5f, 0.5f) else 0f
+            } else x.toFloat()
+            out += xm
+            x = prev[x]
+        }
+        if (out.size < 2) return null
+        out.reverse()
+        return out.toFloatArray()
+    }
+
+    /** Height of each point above the floor around it, in units of a typical packet edge. */
+    private fun prominence(sm: FloatArray, P: Float): FloatArray? {
+        val n = sm.size
+        val r = max(1, (P * 0.5f).roundToInt())
+        // running minimum (two-pass block trick)
+        val lo = FloatArray(n)
+        for (x in 0 until n) {
+            var m = Float.MAX_VALUE
+            val a = max(0, x - r); val b = min(n - 1, x + r)
+            var i = a
+            while (i <= b) { if (sm[i] < m) m = sm[i]; i++ }
+            lo[x] = m
+        }
+        val base = smooth(lo, r)
+        val pr = FloatArray(n) { max(0f, sm[it] - base[it]) }
+        val peaks = ArrayList<Float>()
+        for (x in 1 until n - 1) if (pr[x] > 0f && pr[x] >= pr[x - 1] && pr[x] >= pr[x + 1]) peaks += pr[x]
+        if (peaks.size < 3) return null
+        peaks.sort()
+        val top = peaks.subList((peaks.size * 0.6f).toInt(), peaks.size)
+        val sc = top.average().toFloat()
+        if (sc <= 1e-6f) return null
+        return FloatArray(n) { pr[it] / sc }
+    }
+
+    // ---- helpers ----
+
+    /** Soft edge map 0..1: a line profile then measures how much of a line is real edge, so short marks (labels, clutter) weigh little. */
+    private fun edgeMap(G: FloatArray): FloatArray {
+        val hist = IntArray(256)
+        for (v in G) hist[min(255, v.toInt())]++
+        fun pct(f: Float): Float { var c = 0; val t = (G.size * f).toInt(); for (i in 0 until 256) { c += hist[i]; if (c >= t) return i.toFloat() }; return 255f }
+        val t0 = max(3f, pct(0.70f)); val t1 = max(t0 + 4f, pct(0.92f))
+        val k = 1f / (t1 - t0)
+        return FloatArray(G.size) { ((G[it] - t0) * k).coerceIn(0f, 1f) }
+    }
+
+    private fun gradX(g: FloatArray, w: Int, h: Int): FloatArray {
+        val o = FloatArray(w * h)
+        for (y in 0 until h) {
+            val r = y * w
+            for (x in 1 until w - 1) o[r + x] = abs(g[r + x + 1] - g[r + x - 1])
+        }
+        return o
+    }
+
+    private fun transpose(g: FloatArray, w: Int, h: Int): FloatArray {
+        val o = FloatArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) o[x * h + y] = g[y * w + x]
+        return o
+    }
+
+    private fun detrend(p: FloatArray, win: Int): FloatArray {
+        val n = p.size
+        val pre = DoubleArray(n + 1)
+        for (i in 0 until n) pre[i + 1] = pre[i] + p[i]
+        val hw = win / 2
+        return FloatArray(n) {
+            val a = max(0, it - hw); val b = min(n, it + hw + 1)
+            (p[it] - (pre[b] - pre[a]) / (b - a)).toFloat()
+        }
+    }
+
+    private fun smooth(p: FloatArray, hw: Int): FloatArray {
+        val n = p.size
+        val pre = DoubleArray(n + 1)
+        for (i in 0 until n) pre[i + 1] = pre[i] + p[i]
+        return FloatArray(n) {
+            val a = max(0, it - hw); val b = min(n, it + hw + 1)
+            ((pre[b] - pre[a]) / (b - a)).toFloat()
+        }
+    }
+}

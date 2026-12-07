@@ -1,0 +1,51 @@
+name: Build lens counter APK
+
+on:
+  push:
+    paths:
+      - "counter/**"
+      - ".github/workflows/counter.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew -p counter assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          cp counter/build/outputs/apk/release/*.apk VadilaLensCount.apk
+          ls -la VadilaLensCount.apk
+
+      - name: Publish build log on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lens-failed-${{ github.run_number }}
+          name: Lens counter failed build ${{ github.run_number }}
+          files: build.log
+          prerelease: true
+          make_latest: false
+
+      - name: Publish release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lens-${{ github.run_number }}
+          name: عدّاد الفضيلة - الإصدار ${{ github.run_number }}
+          body: حمّل ملف VadilaLensCount.apk من الأسفل وثبّته على هاتفك.
+          files: VadilaLensCount.apk
+          make_latest: false
