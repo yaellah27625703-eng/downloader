@@ -65,61 +65,53 @@ object AiCounter {
 
     /**
      * bm: photo on screen. local: the on-phone count and how much to trust it (0 = none).
-     * progress: short status lines for the screen.
+     * Saves the free quota: one look at the whole photo; a close-up only when it disagrees with the on-phone
+     * count; a third look only when those still disagree. progress: short status lines for the screen.
      */
     fun run(bm: Bitmap, geminiKey: String, claudeKey: String, store: Store, local: Int, localWeight: Float, progress: (String) -> Unit): AiResult {
         val gk = geminiKey.trim(); val ck = claudeKey.trim()
         val img = Enhance.sharpen(bm)
-        val (pro, flash) = if (gk.isNotEmpty()) geminiModels(gk, store) else "" to ""
         val readings = ArrayList<Reading>()
         if (local > 0 && localWeight > 0f) readings += Reading("المحلي", localWeight, local, emptyList())
+        if (gk.isEmpty() && ck.isEmpty()) { readings += free(img); return decide(readings, null) }
+        val (pro, flash, lite) = if (gk.isNotEmpty()) geminiModels(gk, store) else Triple("", "", "")
+        val quick = listOf(flash, lite, pro).filter { it.isNotEmpty() }
+        val strong = listOf(pro, flash, lite).filter { it.isNotEmpty() }
+        val W = img.width.toFloat(); val H = img.height.toFloat()
 
-        // 1. find the packets
-        progress("تحديد مكان الأغلفة…")
-        val first: Reading = when {
-            gk.isNotEmpty() -> gemini(img, FIND, gk, flash, 0f, 0f, img.width.toFloat(), img.height.toFloat(), "Gemini (نظرة أولى)", 1f)
-            ck.isNotEmpty() -> claude(img, FIND, ck, store, 0f, 0f, img.width.toFloat(), img.height.toFloat(), "Claude (نظرة أولى)", 1.5f)
-            else -> free(img)
-        }
+        // 1. one look at the whole photo
+        progress("قراءة الصورة…")
+        val first = if (gk.isNotEmpty()) gemini(img, FIND, gk, quick, store, 0f, 0f, W, H, "Gemini", 2f)
+            else claude(img, FIND, ck, store, 0f, 0f, W, H, "Claude", 2.5f)
         readings += first
         val box = first.box
-        if ((gk.isEmpty() && ck.isEmpty()) || box == null || first.count <= 0) return decide(readings, box)
+        if (box == null || first.count <= 0 || (local > 0 && first.count == local)) return decide(readings, box)
 
-        // 2. close-up of the packets, in overlapping slices when there are many
+        // 2. it disagrees with the on-phone count: a close-up of just the packets
         val m = 0.04f
-        val l = max(0f, box.left - box.width() * m); val t = max(0f, box.top - box.height() * m)
-        val r = min(img.width.toFloat(), box.right + box.width() * m); val b = min(img.height.toFloat(), box.bottom + box.height() * m)
-        val crop = RectF(l, t, r, b)
+        val crop = RectF(max(0f, box.left - box.width() * m), max(0f, box.top - box.height() * m),
+            min(W, box.right + box.width() * m), min(H, box.bottom + box.height() * m))
         val alongY = axisIsY(first, crop)
         val n0 = max(first.count, local)
-        val slices = when { n0 > 70 -> 4; n0 > 45 -> 3; n0 > 26 -> 2; else -> 1 }
+        val slices = when { n0 > 80 -> 3; n0 > 45 -> 2; else -> 1 }
+        progress("نظرة ثانية عن قرب…")
+        var lastError: AiException? = null
+        fun closeUp(name: String, weight: Float, parts: Int, models: List<String>, useClaude: Boolean): Reading? = try {
+            tiled(name, weight, img, crop, alongY, parts, n0) { im, pr, ox, oy, w, h, nm, wt ->
+                if (useClaude) claude(im, pr, ck, store, ox, oy, w, h, nm, wt) else gemini(im, pr, gk, models, store, ox, oy, w, h, nm, wt)
+            }
+        } catch (e: AiException) { lastError = e; null }
+        if (gk.isNotEmpty()) closeUp("Gemini عن قرب", 3f, slices, strong, false)?.let { readings += it }
+        if (ck.isNotEmpty()) closeUp("Claude عن قرب", 3f, slices, emptyList(), true)?.let { readings += it }
 
-        // 3. independent readers in parallel
-        progress("عدّ دقيق بعدة قراءات مستقلة…")
-        val jobs = ArrayList<Callable<Reading?>>()
-        if (gk.isNotEmpty()) {
-            jobs += Callable<Reading?> { tiled("Gemini Pro", 3f, img, crop, alongY, slices, n0) { im, p, ox, oy, w, h, nm, wt -> gemini(im, p, gk, pro, ox, oy, w, h, nm, wt) } }
-            jobs += Callable<Reading?> { tiled("Gemini Flash", 2f, img, crop, alongY, slices + 1, n0) { im, p, ox, oy, w, h, nm, wt -> gemini(im, p, gk, flash, ox, oy, w, h, nm, wt) } }
+        // 3. still no majority: one more close-up, cut differently
+        val counts = readings.filter { it.count > 0 }.groupBy { it.count }
+        val agreed = counts.values.any { it.size >= 2 }
+        if (!agreed && gk.isNotEmpty()) {
+            progress("القراءات مختلفة، قراءة حاسمة…")
+            closeUp("Gemini (حاسمة)", 3f, slices + 1, quick, false)?.let { readings += it }
         }
-        if (ck.isNotEmpty()) {
-            jobs += Callable<Reading?> { tiled("Claude", 3f, img, crop, alongY, slices, n0) { im, p, ox, oy, w, h, nm, wt -> claude(im, p, ck, store, ox, oy, w, h, nm, wt) } }
-        }
-        var lastError: Exception? = null
-        for (f in pool.invokeAll(jobs)) {
-            try { f.get()?.let { readings += it } } catch (e: Exception) { lastError = (e.cause as? Exception) ?: e }
-        }
-        val strong = readings.filter { it.weight >= 2f }
-        if (strong.isEmpty() && lastError is AiException) throw lastError
-
-        // 4. strong readers disagree: one more look settles it
-        if (strong.size >= 2 && strong.map { it.count }.distinct().size > 1 && gk.isNotEmpty()) {
-            progress("القراءات مختلفة، قراءة حاسمة إضافية…")
-            try {
-                readings += tiled("Gemini Pro (حاسمة)", 3f, img, crop, alongY, if (slices == 1) 2 else slices + 1, n0) { im, p, ox, oy, w, h, nm, wt ->
-                    gemini(im, p, gk, pro, ox, oy, w, h, nm, wt)
-                }
-            } catch (e: Exception) { }
-        }
+        if (readings.none { it.weight >= 2f && it.count > 0 } && lastError != null) throw lastError!!
         return decide(readings, box)
     }
 
@@ -131,8 +123,7 @@ object AiCounter {
         val win = byCount.maxWithOrNull(compareBy<Map.Entry<Int, List<Reading>>> { e -> e.value.sumOf { it.weight.toDouble() } }
             .thenBy { e -> e.value.maxOf { it.weight } })!!
         val best = win.value.filter { it.points.isNotEmpty() }.maxByOrNull { it.weight } ?: win.value.maxByOrNull { it.weight }!!
-        val strong = votes.filter { it.weight >= 2f }
-        val agree = strong.size >= 2 && strong.all { it.count == win.key }
+        val agree = win.value.size >= 2 && win.value.any { it.weight >= 2f }
         return AiResult(win.key, best.points, box, best.name, readings, agree)
     }
 
@@ -177,15 +168,15 @@ object AiCounter {
     // ---------------- Gemini ----------------
 
     /** Best Pro and Flash models this key can use (looked up once a day). */
-    private fun geminiModels(key: String, store: Store): Pair<String, String> {
+    private fun geminiModels(key: String, store: Store): Triple<String, String, String> {
         val day = (System.currentTimeMillis() / 86_400_000L).toString()
-        if (store.get("gmDay") == day && store.get("gmPro").isNotEmpty()) return store.get("gmPro") to store.get("gmFlash")
-        var pro = "gemini-2.5-pro"; var flash = "gemini-2.5-flash"
+        if (store.get("gmDay") == day && store.get("gmFlash").isNotEmpty()) return Triple(store.get("gmPro"), store.get("gmFlash"), store.get("gmLite"))
+        var pro = "gemini-2.5-pro"; var flash = "gemini-2.5-flash"; var lite = "gemini-2.5-flash-lite"
         try {
             val (code, text) = http("https://generativelanguage.googleapis.com/v1beta/models?pageSize=300", mapOf("x-goog-api-key" to key), null)
             if (code == 200) {
-                val re = Regex("^gemini-(\\d+(?:\\.\\d+)?)-(pro|flash)(-preview(?:-[0-9-]+)?)?$")
-                var bp = -1.0; var bf = -1.0
+                val re = Regex("^gemini-(\\d+(?:\\.\\d+)?)-(pro|flash|flash-lite)(-preview(?:-[0-9-]+)?)?$")
+                var bp = -1.0; var bf = -1.0; var bl = -1.0
                 val arr = JSONObject(text).optJSONArray("models") ?: JSONArray()
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
@@ -197,38 +188,67 @@ object AiCounter {
                     val v = mt.groupValues[1].toDouble() - if (mt.groupValues[3].isNotEmpty()) 0.001 else 0.0
                     if (mt.groupValues[2] == "pro" && v > bp) { bp = v; pro = nm }
                     if (mt.groupValues[2] == "flash" && v > bf) { bf = v; flash = nm }
+                    if (mt.groupValues[2] == "flash-lite" && v > bl) { bl = v; lite = nm }
                 }
             } else if (code == 400 || code == 401 || code == 403) throw AiException("مفتاح Gemini غير صالح، تحقّق منه في الإعدادات")
         } catch (e: AiException) { throw e } catch (e: Exception) { }
-        store.put("gmDay", day); store.put("gmPro", pro); store.put("gmFlash", flash)
-        return pro to flash
+        store.put("gmDay", day); store.put("gmPro", pro); store.put("gmFlash", flash); store.put("gmLite", lite)
+        return Triple(pro, flash, lite)
     }
 
-    private fun gemini(img: Bitmap, prompt: String, key: String, model: String, ox: Float, oy: Float, w: Float, h: Float, name: String, weight: Float): Reading {
+    /**
+     * One Gemini reading with the first model of [models] that still has free quota. A model that answers
+     * "quota exceeded" rests (a minute, or until tomorrow for the daily quota) and the next one is tried.
+     */
+    private fun gemini(img: Bitmap, prompt: String, key: String, models: List<String>, store: Store,
+                       ox: Float, oy: Float, w: Float, h: Float, name: String, weight: Float): Reading {
+        val data = b64(scaled(img, 1600))
         fun body(hiRes: Boolean): String {
             val cfg = JSONObject().put("responseMimeType", "application/json")
             if (hiRes) cfg.put("mediaResolution", "MEDIA_RESOLUTION_HIGH")
             return JSONObject()
                 .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray()
-                    .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64(scaled(img, 1600)))))
+                    .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", data)))
                     .put(JSONObject().put("text", prompt)))))
                 .put("generationConfig", cfg).toString()
         }
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
-        var (code, text) = http(url, mapOf("x-goog-api-key" to key), body(true))
-        if (code == 400 && !text.contains("API_KEY", true)) { val r = http(url, mapOf("x-goog-api-key" to key), body(false)); code = r.first; text = r.second }
-        when {
-            code == 200 -> {}
-            code < 0 -> throw AiException("لا يوجد اتصال بالإنترنت")
-            code == 429 -> throw AiException("تجاوزت الحدّ المجاني لـ Gemini مؤقتًا، أعد المحاولة بعد دقيقة")
-            code == 401 || code == 403 || text.contains("API_KEY", true) -> throw AiException("مفتاح Gemini غير صالح، تحقّق منه في الإعدادات")
-            else -> throw AiException("خطأ من Gemini ($code)")
+        val now = System.currentTimeMillis()
+        var soonest = Long.MAX_VALUE
+        var lastErr = "تعذّر الوصول إلى Gemini"
+        for (model in models.distinct()) {
+            val until = store.get("rest_$model").toLongOrNull() ?: 0L
+            if (until > now) { soonest = min(soonest, until); continue }
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+            var (code, text) = http(url, mapOf("x-goog-api-key" to key), body(true))
+            if (code == 400 && !text.contains("API_KEY", true)) { val r = http(url, mapOf("x-goog-api-key" to key), body(false)); code = r.first; text = r.second }
+            when {
+                code == 200 -> {
+                    val parts = JSONObject(text).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+                    if (parts == null) { lastErr = "لم يُرجع Gemini جوابًا"; continue }
+                    val sb = StringBuilder()
+                    for (i in 0 until parts.length()) { val p = parts.optJSONObject(i) ?: continue; if (!p.optBoolean("thought")) sb.append(p.optString("text")) }
+                    return parse(sb.toString(), ox, oy, w, h, name, weight)
+                }
+                code < 0 -> throw AiException("لا يوجد اتصال بالإنترنت")
+                code == 401 || code == 403 || text.contains("API_KEY_INVALID", true) -> throw AiException("مفتاح Gemini غير صالح، تحقّق منه في الإعدادات")
+                code == 429 -> {
+                    val daily = text.contains("PerDay", true) || text.contains("per day", true)
+                    val secs = Regex("\"retryDelay\"\\s*:\\s*\"(\\d+)").find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 60L
+                    val rest = if (daily) now + 6 * 3_600_000L else now + max(20L, secs + 2) * 1000L
+                    store.put("rest_$model", rest.toString())
+                    soonest = min(soonest, rest)
+                    lastErr = if (daily) "نفدت الحصة اليومية المجانية لـ Gemini" else "تجاوزت الحدّ المجاني لـ Gemini مؤقتًا"
+                }
+                code == 404 || code == 400 -> { lastErr = "النموذج $model غير متاح"; continue }
+                else -> { lastErr = "خطأ من Gemini ($code)"; continue }
+            }
         }
-        val parts = JSONObject(text).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
-            ?: throw AiException("لم يُرجع Gemini جوابًا")
-        val sb = StringBuilder()
-        for (i in 0 until parts.length()) { val p = parts.optJSONObject(i) ?: continue; if (!p.optBoolean("thought")) sb.append(p.optString("text")) }
-        return parse(sb.toString(), ox, oy, w, h, name, weight)
+        if (soonest != Long.MAX_VALUE) {
+            val mins = max(1L, (soonest - System.currentTimeMillis() + 59_999) / 60_000)
+            val wait = if (mins >= 60) "بعد نحو ${mins / 60} ساعة" else "بعد $mins دقيقة"
+            throw AiException("$lastErr، أعد المحاولة $wait")
+        }
+        throw AiException(lastErr)
     }
 
     // ---------------- Claude ----------------
