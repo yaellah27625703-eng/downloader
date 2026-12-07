@@ -168,11 +168,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; background = round(card, 18f); setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
         }
         onlineBox = CheckBox(this).apply {
-            text = "العدّ الذكي عبر الإنترنت (أدق)"
+            text = "تحقّق إضافي عبر الإنترنت (اختياري)"
             setTextColor(Color.WHITE); textSize = 15f
             buttonTintList = android.content.res.ColorStateList.valueOf(mint)
-            isChecked = prefs.getBoolean("online", true)
-            setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("online", v).apply(); if (v) startAi() }
+            isChecked = prefs.getBoolean("online2", false)
+            setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("online2", v).apply(); if (v) startAi() }
         }
         netCard.addView(onlineBox)
         keyTxt = text("", 13f, soft).apply { setLineSpacing(0f, 1.2f) }
