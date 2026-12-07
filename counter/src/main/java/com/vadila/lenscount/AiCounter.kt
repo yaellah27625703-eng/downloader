@@ -43,12 +43,13 @@ object AiCounter {
 
     interface Store { fun get(k: String): String; fun put(k: String, v: String) }
 
-    private const val TASK = "You are doing a precise stock count in an optician's shop. The photo shows a carton holding lens envelopes " +
-        "(thin flat sachets, one lens in each) packed side by side. They may be photographed at an angle or be slightly blurred, so each " +
-        "envelope can look like a thin slice, a curved bright edge or a narrow strip. Count every single envelope, one by one, from one end " +
-        "of the row to the other, including envelopes only partly visible at the ends. Do not count carton walls or flaps, stickers, printed " +
-        "text, shadows or reflections. An envelope often shows two close parallel lines (its front and back edge): that is ONE envelope. " +
-        "Be exhaustive and careful: check the spacing, a gap twice as wide as its neighbours usually hides an envelope you must still count."
+    private const val TASK = "You are doing a precise stock count in an optician's shop. The photo shows a carton of lens envelopes " +
+        "(thin flat sachets, one lens in each). Count EVERY envelope in the carton, whatever its position: some stand upright packed side by side " +
+        "(you only see their thin top edge or a curved bright rim), others lean or lie on their side (you see part of their face, often with a " +
+        "white label and green text), and there may be a separate group lying in another direction. The photo may be taken at an angle or be " +
+        "slightly blurred. Go one by one along each row or stack, including envelopes only partly visible at the ends. Do not count carton walls " +
+        "or flaps, labels, printed text, shadows or reflections. An envelope often shows two close parallel lines (its front and back edge): that " +
+        "is ONE envelope. Be exhaustive and careful: a gap twice as wide as its neighbours usually hides an envelope you must still count."
 
     private const val FIND = "$TASK\nReturn JSON only: {\"box_2d\": [ymin, xmin, ymax, xmax], \"count\": N, \"points\": [[y, x], ...]}. " +
         "box_2d tightly encloses all the envelopes. points has exactly one point per envelope, on the middle of its visible part, " +

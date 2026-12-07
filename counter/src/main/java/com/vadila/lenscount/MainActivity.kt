@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         res.addView(text("عدد الأغلفة (العدسات)", 14f, soft).apply { gravity = Gravity.CENTER })
         bigNum = text("—", 60f, mint, bold = true).apply { gravity = Gravity.CENTER }
         res.addView(bigNum)
-        subTxt = text("صوّر الكرتون من الأعلى ليظهر صف الأغلفة كاملًا", 14f, Color.WHITE).apply { gravity = Gravity.CENTER }
+        subTxt = text("صوّر الكرتون كاملًا من الأعلى: تُعدّ الأغلفة الواقفة والمائلة معًا", 14f, Color.WHITE).apply { gravity = Gravity.CENTER }
         res.addView(subTxt)
         confTxt = text("", 13f, soft).apply { gravity = Gravity.CENTER; setPadding(0, dp(4f), 0, 0) }
         res.addView(confTxt)
