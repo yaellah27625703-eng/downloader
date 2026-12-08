@@ -59,11 +59,10 @@ Rules for the prescription (handwriting, read it very carefully, zoom mentally o
 
     fun read(key: String, modelSetting: String, photo: Bitmap, wait: (String) -> Unit = {}): JSONObject {
         val k = key.trim()
-        val img = jpeg(photo)
         val text = when {
-            k.startsWith("AIza") -> gemini(k, modelSetting.ifBlank { GEMINI_MODEL }, img)
-            k.startsWith("sk-ant") -> claude(k, modelSetting.ifBlank { CLAUDE_MODEL }, img)
-            else -> free(img, wait)
+            k.startsWith("AIza") -> gemini(k, modelSetting.ifBlank { GEMINI_MODEL }, jpeg(photo))
+            k.startsWith("sk-ant") -> claude(k, modelSetting.ifBlank { CLAUDE_MODEL }, jpeg(photo))
+            else -> free(photo, wait)
         }
         val s = text.indexOf('{')
         val e = text.lastIndexOf('}')
@@ -112,23 +111,74 @@ Rules for the prescription (handwriting, read it very carefully, zoom mentally o
         return list
     }
 
-    private fun free(img: String, wait: (String) -> Unit): String {
+    private class TooLarge : Exception("الصورة أكبر مما تقبله خدمة القراءة")
+
+    /** Photo, smaller, in gray (smaller file, same handwriting). */
+    private fun shrink(b: Bitmap, maxSide: Int, gray: Boolean): Bitmap {
+        val sc = minOf(1f, maxSide.toFloat() / maxOf(b.width, b.height))
+        val w = (b.width * sc).toInt().coerceAtLeast(1)
+        val h = (b.height * sc).toInt().coerceAtLeast(1)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(out)
+        val p = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        if (gray) p.colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+        c.drawBitmap(b, null, android.graphics.Rect(0, 0, w, h), p)
+        return out
+    }
+
+    private fun jpegBytes(b: Bitmap, q: Int): ByteArray =
+        ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray()
+
+    /** Puts the photo on a temporary private link (ntfy.sh, deleted after a few hours) so the request stays small. */
+    private fun hostPhoto(b: Bitmap): String {
+        val bytes = jpegBytes(shrink(b, 1600, false), 85)
+        val rnd = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+            .joinToString("") { String.format(java.util.Locale.US, "%02x", it.toInt() and 0xff) }
+        val c = URL("https://ntfy.sh/vimg_$rnd").openConnection() as HttpURLConnection
+        c.requestMethod = "PUT"
+        c.connectTimeout = 15000
+        c.readTimeout = 60000
+        c.doOutput = true
+        c.setFixedLengthStreamingMode(bytes.size)
+        c.setRequestProperty("Filename", "p.jpg")
+        c.outputStream.use { it.write(bytes) }
+        val code = c.responseCode
+        val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+        c.disconnect()
+        if (code !in 200..299) throw Exception("رفع الصورة $code")
+        return JSONObject(txt).getJSONObject("attachment").getString("url")
+    }
+
+    private fun free(photo: Bitmap, wait: (String) -> Unit): String {
+        val sources: List<() -> String> = listOf(
+            { hostPhoto(photo) },
+            { "data:image/jpeg;base64," + Base64.encodeToString(jpegBytes(shrink(photo, 1100, true), 70), Base64.NO_WRAP) },
+            { "data:image/jpeg;base64," + Base64.encodeToString(jpegBytes(shrink(photo, 850, true), 62), Base64.NO_WRAP) },
+        )
         val models = (listOfNotNull(freeBest) + visionModels()).distinct().take(4)
         var last: Exception? = null
-        for (m in models) {
-            for (attempt in 0..2) {
-                try {
-                    val out = freeOnce(m, img)
-                    if (out.contains('{')) { freeBest = m; return out }
-                    last = Exception("ردّ غير مفهوم"); break
-                } catch (e: Busy) {
-                    last = e
-                    wait("الخدمة المجانية مشغولة، انتظار ثوانٍ…")
-                    Thread.sleep(16000L)
-                } catch (e: Exception) {
-                    last = e; break
+        src@ for ((i, src) in sources.withIndex()) {
+            if (i > 0) wait("تصغير الصورة وإعادة المحاولة…")
+            val img = try { src() } catch (e: Exception) { last = e; continue@src }
+            var tooLarge = false
+            mdl@ for (m in models) {
+                for (attempt in 0..2) {
+                    try {
+                        val out = freeOnce(m, img)
+                        if (out.contains('{')) { freeBest = m; return out }
+                        last = Exception("ردّ غير مفهوم"); continue@mdl
+                    } catch (e: Busy) {
+                        last = e
+                        wait("الخدمة المجانية مشغولة، انتظار ثوانٍ…")
+                        Thread.sleep(16000L)
+                    } catch (e: TooLarge) {
+                        last = e; tooLarge = true; break@mdl
+                    } catch (e: Exception) {
+                        last = e; continue@mdl
+                    }
                 }
             }
+            if (!tooLarge && i > 0) break@src
         }
         throw last ?: Exception("تعذّرت القراءة")
     }
@@ -139,7 +189,7 @@ Rules for the prescription (handwriting, read it very carefully, zoom mentally o
         val content = JSONArray()
             .put(JSONObject().put("type", "text").put("text", ASK))
             .put(JSONObject().put("type", "image_url").put("image_url",
-                JSONObject().put("url", "data:image/jpeg;base64,$img")))
+                JSONObject().put("url", img)))
         val body = JSONObject()
             .put("model", model)
             .put("private", true)
@@ -159,6 +209,7 @@ Rules for the prescription (handwriting, read it very carefully, zoom mentally o
         val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         c.disconnect()
         if (code == 429) throw Busy()
+        if (code == 413) throw TooLarge()
         if (code !in 200..299) throw Exception("خطأ $code من خدمة القراءة")
         return try {
             JSONObject(txt).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
