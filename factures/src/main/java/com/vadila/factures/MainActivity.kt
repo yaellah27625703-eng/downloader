@@ -152,7 +152,7 @@ class MainActivity : Activity() {
         root.addView(previewBar, lp(top = 8))
 
         handleShare(intent)
-        if (prefs.getString("key", "").isNullOrBlank()) settings()
+        autoPair()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -430,12 +430,8 @@ class MainActivity : Activity() {
                 val b = load(u)
                 FileOutputStream(photoFile).use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
                 runOnUiThread { thumb.setImageBitmap(b); thumb.visibility = View.VISIBLE }
-                if (key.isBlank()) {
-                    runOnUiThread { showForm(Rx()); error("ضع مفتاح القراءة في الإعدادات ⚙ (أو أدخل القيم يدوياً)") }
-                    return@Thread
-                }
                 val t0 = System.currentTimeMillis()
-                val j = Ai.read(key, prefs.getString("model", "") ?: "", b)
+                val j = Ai.read(key, prefs.getString("model", "") ?: "", b) { m -> runOnUiThread { status.text = m } }
                 val r = Rx(); Ai.fill(r, j)
                 val sec = (System.currentTimeMillis() - t0) / 100 / 10.0
                 runOnUiThread { showForm(r); ok("✓ قُرئت الوصفة في $sec ث — راجع القيم ثم اختر الأمر") }
@@ -463,7 +459,6 @@ class MainActivity : Activity() {
     private fun make(print: Boolean) {
         if (!ready()) return
         val r = collect()
-        if (print && pcIp().isBlank()) { settings(); error("حدّد الحاسوب في الإعدادات أولاً"); return }
         busy(true, if (print) "جارٍ إنشاء الفاتورة وإرسالها للطابعة…" else "جارٍ إنشاء الفاتورة…")
         Thread {
             try {
@@ -473,11 +468,11 @@ class MainActivity : Activity() {
                 val pv = Invoice.preview(f, 1000)
                 runOnUiThread { showPreview(f, pv) }
                 if (print) {
-                    Pc.send(pcIp(), "facture", f)
-                    runOnUiThread { ok("✓ أُرسلت الفاتورة إلى طابعة HP (A5)") }
+                    val how = Pc.send(this, "facture", f) { m -> runOnUiThread { status.text = m } }
+                    runOnUiThread { done(how, "الفاتورة", "طابعة HP (A5)") }
                 } else runOnUiThread { ok("✓ الفاتورة جاهزة — اضغط مشاركة لإرسالها"); share() }
             } catch (e: Exception) {
-                runOnUiThread { error((if (print) "لم تصل للحاسوب: " else "خطأ: ") + e.message + if (print) "\nتأكد أن الحاسوب يعمل وعلى نفس شبكة Wi-Fi" else "") }
+                runOnUiThread { error((if (print) "لم تصل للحاسوب: " else "خطأ: ") + e.message) }
             }
         }.start()
     }
@@ -485,7 +480,6 @@ class MainActivity : Activity() {
     private fun card() {
         if (!ready()) return
         val r = collect()
-        if (pcIp().isBlank()) { settings(); error("حدّد الحاسوب في الإعدادات أولاً"); return }
         busy(true, "جارٍ إنشاء البطاقة وطباعتها…")
         Thread {
             try {
@@ -493,11 +487,28 @@ class MainActivity : Activity() {
                 val bm = Card.png(this, r, f)
                 saveDownload(f, "image/png")
                 runOnUiThread { showPreview(f, bm) }
-                Pc.send(pcIp(), "carte", f)
-                runOnUiThread { ok("✓ أُرسلت البطاقة إلى طابعة Gudecard") }
+                val how = Pc.send(this, "carte", f) { m -> runOnUiThread { status.text = m } }
+                runOnUiThread { done(how, "البطاقة", "طابعة Gudecard") }
             } catch (e: Exception) {
-                runOnUiThread { error("لم تصل للحاسوب: ${e.message}\nتأكد أن الحاسوب يعمل وعلى نفس شبكة Wi-Fi") }
+                runOnUiThread { error("لم تصل للحاسوب: ${e.message}") }
             }
+        }.start()
+    }
+
+    private fun done(how: String, what: String, printer: String) = when (how) {
+        "wifi" -> ok("✓ أُرسل $what إلى $printer (عبر Wi-Fi المحل)")
+        "internet" -> ok("✓ أُرسل $what عبر الإنترنت ووصل الحاسوب — يُطبع الآن على $printer")
+        else -> error("أُرسل $what عبر الإنترنت لكن الحاسوب لم يؤكّد الاستلام بعد.\nتأكد أن الحاسوب يعمل ومتصل بالإنترنت؛ سيُطبع فور اتصاله (خلال ساعتين).")
+    }
+
+    /** Learns the computer's address and code the first time the phone is on the shop Wi-Fi. */
+    private fun autoPair() {
+        if (!(prefs.getString("pc_code", "") ?: "").isBlank()) return
+        if (Pc.myIp(this) == null) return
+        Thread {
+            val f = Pc.find(this) ?: return@Thread
+            prefs.edit().putString("pc", f.ip).putString("pc_code", f.code).apply()
+            runOnUiThread { Toast.makeText(this, "✓ رُبط التطبيق بحاسوب المحل", Toast.LENGTH_SHORT).show() }
         }.start()
     }
 
@@ -510,12 +521,11 @@ class MainActivity : Activity() {
 
     private fun sendToPc(f: File, type: String) {
         if (busy) return
-        if (pcIp().isBlank()) { settings(); return }
         busy(true, "جارٍ الإرسال للحاسوب…")
         Thread {
             try {
-                Pc.send(pcIp(), type, f)
-                runOnUiThread { ok("✓ أُرسل الملف للطباعة") }
+                val how = Pc.send(this, type, f) { m -> runOnUiThread { status.text = m } }
+                runOnUiThread { done(how, "الملف", if (type == "carte") "طابعة Gudecard" else "طابعة HP (A5)") }
             } catch (e: Exception) { runOnUiThread { error("لم يصل للحاسوب: ${e.message}") } }
         }.start()
     }
@@ -558,26 +568,27 @@ class MainActivity : Activity() {
             textDirection = View.TEXT_DIRECTION_LTR
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
-        l.addView(label("مفتاح القراءة: Claude (يبدأ بـ sk-ant-) أو Gemini (يبدأ بـ AIza)"))
-        val key = edit(prefs.getString("key", "") ?: "", "sk-ant-…").apply {
+        l.addView(label("القراءة تعمل مجاناً بلا مفتاح. (اختياري لدقة أعلى: مفتاح Claude أو Gemini)"))
+        val key = edit(prefs.getString("key", "") ?: "", "اتركه فارغاً").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         }
         l.addView(key)
-        l.addView(label("النموذج (اتركه فارغاً للافتراضي: ${Ai.CLAUDE_MODEL})"))
-        val model = edit(prefs.getString("model", "") ?: "", Ai.CLAUDE_MODEL)
-        l.addView(model)
-        l.addView(label("عنوان الحاسوب على شبكة Wi-Fi"))
+        val model = edit(prefs.getString("model", "") ?: "", "")
+        l.addView(label("حاسوب المحل (يُربط تلقائياً على شبكة Wi-Fi المحل)"))
         val pc = edit(pcIp(), "192.168.1.10").apply { inputType = InputType.TYPE_CLASS_PHONE }
         l.addView(pc)
+        l.addView(label("رمز الحاسوب (للطباعة من أي مكان عبر الإنترنت)"))
+        val code = edit(prefs.getString("pc_code", "") ?: "", "يظهر عند تثبيت برنامج الحاسوب")
+        l.addView(code)
         val info = TextView(this).apply { textSize = 13f; setPadding(0, dp(6), 0, 0) }
         val find = Button(this).apply { text = "🔍 البحث عن الحاسوب تلقائياً"; isAllCaps = false }
         l.addView(find); l.addView(info)
         find.setOnClickListener {
             info.text = "جارٍ البحث في شبكة Wi-Fi…"
             Thread {
-                val ip = Pc.find(this)
+                val f = Pc.find(this)
                 runOnUiThread {
-                    if (ip != null) { pc.setText(ip); info.text = "✓ وُجد الحاسوب: $ip" }
+                    if (f != null) { pc.setText(f.ip); code.setText(f.code); info.text = "✓ وُجد الحاسوب: ${f.ip}" }
                     else info.text = "لم يُعثر عليه. تأكد أن برنامج الاستقبال يعمل على الحاسوب وأن الهاتف على نفس الشبكة."
                 }
             }.start()
@@ -588,7 +599,8 @@ class MainActivity : Activity() {
             .setPositiveButton("حفظ") { _, _ ->
                 prefs.edit().putString("key", key.text.toString().trim())
                     .putString("model", model.text.toString().trim())
-                    .putString("pc", pc.text.toString().trim()).apply()
+                    .putString("pc", pc.text.toString().trim())
+                    .putString("pc_code", code.text.toString().trim()).apply()
                 Toast.makeText(this, "حُفظت الإعدادات", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("إلغاء", null)

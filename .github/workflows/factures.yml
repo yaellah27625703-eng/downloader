@@ -30,7 +30,7 @@ jobs:
           ./gradlew -p factures assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
           cp factures/build/outputs/apk/release/*.apk VadilaFactures.apk
           ls -la VadilaFactures.apk
-          cd factures/pc && zip -j ../../VadilaReceiver_PC.zip VadilaReceiver.ps1 Installer_VadilaReceiver.bat
+          cd factures/pc && zip -j ../../VadilaReceiver_PC.zip VadilaReceiver.ps1 VadilaRelay.ps1 Installer_VadilaReceiver.bat
 
       - name: Publish build log on failure
         if: failure()

@@ -53,19 +53,116 @@ Rules for the prescription (handwriting, read it very carefully, zoom mentally o
 
     fun jpeg(b: Bitmap): String {
         val out = ByteArrayOutputStream()
-        b.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        b.compress(Bitmap.CompressFormat.JPEG, 85, out)
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
-    fun read(key: String, modelSetting: String, photo: Bitmap): JSONObject {
+    fun read(key: String, modelSetting: String, photo: Bitmap, wait: (String) -> Unit = {}): JSONObject {
         val k = key.trim()
         val img = jpeg(photo)
-        val text = if (k.startsWith("AIza")) gemini(k, modelSetting.ifBlank { GEMINI_MODEL }, img)
-        else claude(k, modelSetting.ifBlank { CLAUDE_MODEL }, img)
+        val text = when {
+            k.startsWith("AIza") -> gemini(k, modelSetting.ifBlank { GEMINI_MODEL }, img)
+            k.startsWith("sk-ant") -> claude(k, modelSetting.ifBlank { CLAUDE_MODEL }, img)
+            else -> free(img, wait)
+        }
         val s = text.indexOf('{')
         val e = text.lastIndexOf('}')
         if (s < 0 || e <= s) throw Exception("لم يُرجع النموذج بيانات صالحة")
         return JSONObject(text.substring(s, e + 1))
+    }
+
+    // ------------------------------------------------ free reading, no key (Pollinations)
+
+    private const val FREE = "https://text.pollinations.ai/openai"
+    @Volatile private var freeModels: List<String>? = null
+    @Volatile private var freeBest: String? = null
+
+    /** Vision models open without a key, best first for handwriting. */
+    private fun visionModels(): List<String> {
+        freeModels?.let { return it }
+        val found = mutableListOf<Pair<String, Int>>()
+        try {
+            val c = URL("https://text.pollinations.ai/models").openConnection() as HttpURLConnection
+            c.connectTimeout = 10000; c.readTimeout = 15000
+            val arr = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+            c.disconnect()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = o.optString("name")
+                if (name.isBlank()) continue
+                val tier = o.optString("tier", "anonymous").lowercase()
+                if (tier.isNotEmpty() && tier != "anonymous" && tier != "free") continue
+                val mods = o.optJSONArray("input_modalities")?.toString() ?: ""
+                val vision = o.optBoolean("vision", false) || mods.contains("image")
+                if (!vision) continue
+                val n = name.lowercase()
+                val rank = when {
+                    n.contains("gemini") -> 0
+                    n.contains("claude") -> 1
+                    n.contains("large") || n.contains("gpt-5") || n.contains("gpt-4.1") || n.contains("4o") -> 2
+                    n == "openai" -> 3
+                    else -> 4
+                }
+                found.add(name to rank)
+            }
+        } catch (e: Exception) { }
+        val list = found.sortedBy { it.second }.map { it.first }.toMutableList()
+        if ("openai" !in list) list.add("openai")
+        freeModels = list
+        return list
+    }
+
+    private fun free(img: String, wait: (String) -> Unit): String {
+        val models = (listOfNotNull(freeBest) + visionModels()).distinct().take(4)
+        var last: Exception? = null
+        for (m in models) {
+            for (attempt in 0..2) {
+                try {
+                    val out = freeOnce(m, img)
+                    if (out.contains('{')) { freeBest = m; return out }
+                    last = Exception("ردّ غير مفهوم"); break
+                } catch (e: Busy) {
+                    last = e
+                    wait("الخدمة المجانية مشغولة، انتظار ثوانٍ…")
+                    Thread.sleep(16000L)
+                } catch (e: Exception) {
+                    last = e; break
+                }
+            }
+        }
+        throw last ?: Exception("تعذّرت القراءة")
+    }
+
+    private class Busy : Exception("ضغط على الخدمة")
+
+    private fun freeOnce(model: String, img: String): String {
+        val content = JSONArray()
+            .put(JSONObject().put("type", "text").put("text", ASK))
+            .put(JSONObject().put("type", "image_url").put("image_url",
+                JSONObject().put("url", "data:image/jpeg;base64,$img")))
+        val body = JSONObject()
+            .put("model", model)
+            .put("private", true)
+            .put("referrer", "vadila-factures")
+            .put("temperature", 0)
+            .put("messages", JSONArray()
+                .put(JSONObject().put("role", "system").put("content", SYSTEM))
+                .put(JSONObject().put("role", "user").put("content", content)))
+        val c = URL(FREE).openConnection() as HttpURLConnection
+        c.requestMethod = "POST"
+        c.connectTimeout = 20000
+        c.readTimeout = 120000
+        c.doOutput = true
+        c.setRequestProperty("content-type", "application/json")
+        c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code = c.responseCode
+        val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+        c.disconnect()
+        if (code == 429) throw Busy()
+        if (code !in 200..299) throw Exception("خطأ $code من خدمة القراءة")
+        return try {
+            JSONObject(txt).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
+        } catch (e: Exception) { txt }
     }
 
     private fun post(url: String, headers: Map<String, String>, body: String): String {

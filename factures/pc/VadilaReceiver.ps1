@@ -11,8 +11,28 @@ foreach ($d in $dirs.Values) { if (-not (Test-Path $d)) { New-Item -ItemType Dir
 $logDir = Join-Path $env:LOCALAPPDATA 'Vadila'
 if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
 $log = Join-Path $logDir 'receiver.log'
+$codeFile = Join-Path $logDir 'code.txt'
+if (-not (Test-Path $codeFile)) {
+    $chars = 'abcdefghjkmnpqrstuvwxyz23456789'.ToCharArray(); $r = New-Object System.Random
+    $c = -join (1..12 | ForEach-Object { $chars[$r.Next($chars.Length)] })
+    Set-Content -Path $codeFile -Value ($c.Substring(0,4) + '-' + $c.Substring(4,4) + '-' + $c.Substring(8,4)) -Encoding ASCII
+}
+$pcCode = (Get-Content $codeFile -Raw).Trim()
 function Log($m) { Add-Content -Path $log -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $m) }
 
+function EnsureWatcher {
+    # the existing AutoPrintFactures.ps1 does the printing: start it if it is not running
+    try {
+        $run = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*AutoPrintFactures.ps1*' }
+        if (-not $run) {
+            $ps1 = Join-Path $desk 'AutoPrintFactures\AutoPrintFactures.ps1'
+            if (Test-Path $ps1) {
+                Start-Process powershell -WindowStyle Hidden -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $ps1 + '"')
+                Start-Sleep -Seconds 4
+            }
+        }
+    } catch { }
+}
 function ReadLine($s) {
     $sb = New-Object System.Text.StringBuilder
     while ($true) {
@@ -63,7 +83,7 @@ while ($true) {
                 if ($p.Count -eq 2) { $q[$p[0]] = [Uri]::UnescapeDataString($p[1].Replace('+', ' ')) }
             }
         }
-        if ($path -eq '/ping') { Reply $s '200 OK' ("VADILA-OK " + $env:COMPUTERNAME); continue }
+        if ($path -eq '/ping') { Reply $s '200 OK' ("VADILA-OK " + $env:COMPUTERNAME + " " + $pcCode); continue }
         if ($method -ne 'POST' -or $path -ne '/upload') { Reply $s '404 Not Found' 'not found'; continue }
         $type = $q['type']
         if (-not $dirs.ContainsKey($type)) { Reply $s '400 Bad Request' 'bad type'; continue }
@@ -88,6 +108,7 @@ while ($true) {
         $i = 2
         while (Test-Path $final) { $final = Join-Path $dir ("{0}_{1}{2}" -f $stem, $i, $ext); $i++ }
         $tmp = $final + '.part'
+        EnsureWatcher
         [IO.File]::WriteAllBytes($tmp, $body)
         Move-Item -LiteralPath $tmp -Destination $final -Force
         Log "$type  $([IO.Path]::GetFileName($final))  $len bytes"
