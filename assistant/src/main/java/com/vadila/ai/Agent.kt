@@ -320,8 +320,8 @@ object Agent {
                 if (e.kind == Kind.CANCELLED && cancel.stopped) throw e
             }
         }
-        status("يبحث في ويكيبيديا…")
-        return Web.wikipedia(q, cancel)
+        status("يبحث في الويب…")
+        return Web.search(q, cancel)
     }
 
     /** Holds back the start of an answer until it is clear whether the model is calling a tool. */

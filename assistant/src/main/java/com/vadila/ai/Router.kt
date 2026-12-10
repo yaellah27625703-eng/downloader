@@ -367,12 +367,12 @@ object Router {
                 if (e.kind == Kind.CANCELLED) throw e
             }
         }
-        // free fallback: Wikipedia + the normal chain
-        status("يبحث في ويكيبيديا…")
+        // free fallback: web search with no key + the normal chain
+        status("يبحث في الويب…")
         val q = req.turns.lastOrNull()?.text ?: ""
-        val ctx = Web.wikipedia(q, cancel)
+        val ctx = Web.search(q, cancel)
         val last = req.turns.last()
-        val extra = if (ctx.first.isNotBlank()) "\n\n[نتائج بحث من ويكيبيديا — استعملها إن كانت مفيدة واذكرها كمصدر]\n${ctx.first}" else ""
+        val extra = if (ctx.first.isNotBlank()) "\n\n[نتائج بحث حديثة في الويب — اعتمد عليها في المعلومات المتغيرة واذكر المصادر]\n${ctx.first.take(9000)}" else ""
         val turns = req.turns.dropLast(1) + Turn(last.role, last.text + extra, last.atts)
         val r = run(chain0, Req(turns, req.system, false, false), cancel, status, onDelta)
         return Result(r.text, r.sources + ctx.second, r.images, r.brain, r.model)
@@ -452,39 +452,101 @@ object Router {
 /** Reading the web without a search key. */
 object Web {
     private val URL = Regex("""https?://[^\s<>"'()\[\]]+""")
+    private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+
+    /** Runs the jobs at the same time (each with its own cancel) and returns their results in order; a failed job gives null. */
+    private fun <T> parallel(cancel: Cancel, jobs: List<(Cancel) -> T>): List<T?> {
+        if (jobs.isEmpty()) return emptyList()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(jobs.size)
+        try {
+            val fs = jobs.map { j -> val c = cancel.child(); pool.submit(java.util.concurrent.Callable { j(c) }) }
+            return fs.map { f ->
+                try {
+                    f.get()
+                } catch (e: java.util.concurrent.ExecutionException) {
+                    val c = e.cause
+                    if (c is ApiError && c.kind == Kind.CANCELLED && cancel.stopped) throw c
+                    null
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    /**
+     * Free web search with no key: DuckDuckGo results and Wikipedia at the same time, plus the text of the
+     * top two pages, so even the free model answers from real, current sources. Returns (text for the model, sources).
+     */
+    fun search(query: String, cancel: Cancel): Pair<String, List<Src>> {
+        val q = query.take(250)
+        val (ddg, wiki) = parallel(cancel, listOf<(Cancel) -> Pair<String, List<Src>>>({ c -> duck(q, c) }, { c -> wikipedia(q, c) }))
+            .let { (it[0] ?: ("" to emptyList())) to (it[1] ?: ("" to emptyList())) }
+        val top = ddg.second.filter { !it.url.contains("wikipedia.org") }.take(2)
+        val pages = parallel(cancel, top.map { s -> { c: Cancel -> readOne(s.url, c) } })
+        val sb = StringBuilder(ddg.first)
+        for ((k, s) in top.withIndex()) {
+            val t = pages[k]?.trim().orEmpty()
+            if (t.length > 200) sb.append("\n[نص الصفحة ").append(s.url).append("]\n").append(t.take(2500)).append('\n')
+        }
+        if (wiki.first.isNotBlank()) sb.append("\n").append(wiki.first)
+        return sb.toString() to (ddg.second + wiki.second).distinctBy { it.url }
+    }
+
+    /** DuckDuckGo's plain HTML results (no key, no account). */
+    fun duck(q: String, cancel: Cancel): Pair<String, List<Src>> {
+        val html = Net.text(Net.get("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(q, "UTF-8"),
+            mapOf("User-Agent" to UA, "Accept-Language" to "ar,fr;q=0.8,en;q=0.7")), "web", cancel, Net.web)
+        val links = Regex("""class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)</a>""").findAll(html).toList()
+        val snips = Regex("""class="result__snippet"[^>]*>([\s\S]*?)</a>""").findAll(html).map { it.groupValues[1] }.toList()
+        val sb = StringBuilder()
+        val srcs = ArrayList<Src>()
+        for ((k, m) in links.withIndex()) {
+            var u = m.groupValues[1].replace("&amp;", "&")
+            if (u.contains("uddg=")) u = java.net.URLDecoder.decode(u.substringAfter("uddg=").substringBefore('&'), "UTF-8")
+            if (u.startsWith("//")) u = "https:$u"
+            if (!u.startsWith("http") || u.contains("duckduckgo.com")) continue
+            val title = Docs.htmlToText(m.groupValues[2]).trim()
+            val snip = Docs.htmlToText(snips.getOrNull(k) ?: "").trim()
+            sb.append("• ").append(title).append(" (").append(u).append("): ").append(snip).append('\n')
+            srcs.add(Src(title.ifBlank { u }, u))
+            if (srcs.size >= 6) break
+        }
+        return sb.toString() to srcs
+    }
 
     /** Returns (text for the model, sources). */
     fun wikipedia(query: String, cancel: Cancel): Pair<String, List<Src>> {
         val q = query.take(200)
         val arabic = q.any { it in '؀'..'ۿ' }
         val langs = if (arabic) listOf("ar", "en") else listOf("en")
-        val sb = StringBuilder()
-        val srcs = ArrayList<Src>()
+        val ua = mapOf("User-Agent" to "VadilaAI/1.0")
         for (lang in langs) {
             try {
                 val url = "https://$lang.wikipedia.org/w/rest.php/v1/search/page?limit=3&q=" + URLEncoder.encode(q, "UTF-8")
-                val j = J.parse(Net.text(Net.get(url, mapOf("User-Agent" to "VadilaAI/1.0")), "wiki", cancel))
-                for (p in j.list("pages").take(3)) {
-                    val key = p.str("key") ?: continue
+                val pages = J.parse(Net.text(Net.get(url, ua), "wiki", cancel, Net.web)).list("pages").take(3).filter { it.str("key") != null }
+                // the page summaries all at once, not one after another
+                val sums = parallel(cancel, pages.map { p -> { c: Cancel ->
+                    J.parse(Net.text(Net.get("https://$lang.wikipedia.org/api/rest_v1/page/summary/" + URLEncoder.encode(p.str("key")!!, "UTF-8"), ua),
+                        "wiki", c, Net.web)).str("extract") ?: ""
+                } })
+                val sb = StringBuilder()
+                val srcs = ArrayList<Src>()
+                for ((k, p) in pages.withIndex()) {
+                    val key = p.str("key")!!
                     val title = p.str("title") ?: key
-                    val sum = try {
-                        J.parse(Net.text(Net.get("https://$lang.wikipedia.org/api/rest_v1/page/summary/" + URLEncoder.encode(key, "UTF-8"),
-                            mapOf("User-Agent" to "VadilaAI/1.0")), "wiki", cancel)).str("extract") ?: ""
-                    } catch (e: ApiError) {
-                        if (e.kind == Kind.CANCELLED) throw e
-                        Docs.htmlToText(p.str("excerpt") ?: "")
-                    }
+                    val sum = sums[k]?.ifBlank { null } ?: Docs.htmlToText(p.str("excerpt") ?: "")
                     if (sum.isBlank()) continue
                     val link = "https://$lang.wikipedia.org/wiki/" + URLEncoder.encode(key, "UTF-8")
                     sb.append("• ").append(title).append(" (").append(link).append("): ").append(sum).append('\n')
                     srcs.add(Src("ويكيبيديا: $title", link))
                 }
+                if (sb.isNotEmpty()) return sb.toString() to srcs
             } catch (e: ApiError) {
                 if (e.kind == Kind.CANCELLED) throw e
             }
-            if (sb.isNotEmpty()) break
         }
-        return sb.toString() to srcs
+        return "" to emptyList()
     }
 
     /** Contents of the web pages linked in [text] (at most 3), for the model to read. */
@@ -494,40 +556,29 @@ object Web {
         if (urls.isEmpty()) return ""
         status(if (urls.size == 1) "يقرأ الرابط ${urls[0].take(60)}…" else "يقرأ ${urls.size} روابط معًا…")
         // all links at once, not one after another
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(urls.size)
-        val jobs = urls.map { u -> u to pool.submit(java.util.concurrent.Callable { readOne(u, cancel) }) }
+        val contents = parallel(cancel, urls.map { u -> { c: Cancel -> readOne(u, c) } })
         val sb = StringBuilder()
-        try {
-            for ((u, job) in jobs) {
-                val content = try {
-                    job.get()
-                } catch (e: java.util.concurrent.ExecutionException) {
-                    val c = e.cause
-                    if (c is ApiError && c.kind == Kind.CANCELLED) throw c
-                    ""
-                }
-                if (content.isBlank()) continue
-                sb.append("\n\n[محتوى الرابط ").append(u).append("]\n").append(content.take(40_000))
-            }
-        } finally {
-            pool.shutdownNow()
+        for ((k, u) in urls.withIndex()) {
+            val content = contents[k].orEmpty()
+            if (content.isBlank()) continue
+            sb.append("\n\n[محتوى الرابط ").append(u).append("]\n").append(content.take(40_000))
         }
         return sb.toString()
     }
 
     private fun readOne(u: String, cancel: Cancel): String {
-            cancel.check()
-            return try {
-                Net.text(Net.get("https://r.jina.ai/$u", mapOf("Accept" to "text/plain", "X-Return-Format" to "markdown")), "jina", cancel)
-            } catch (e: ApiError) {
-                if (e.kind == Kind.CANCELLED) throw e
-                try {
-                    val raw = Net.text(Net.get(u, mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14) VadilaAI/1.0")), "web", cancel)
-                    if (raw.trimStart().startsWith("<")) Docs.htmlToText(raw) else raw
-                } catch (e2: ApiError) {
-                    if (e2.kind == Kind.CANCELLED) throw e2
-                    ""
-                }
+        cancel.check()
+        return try {
+            Net.text(Net.get("https://r.jina.ai/$u", mapOf("Accept" to "text/plain", "X-Return-Format" to "markdown")), "jina", cancel, Net.web)
+        } catch (e: ApiError) {
+            if (e.kind == Kind.CANCELLED) throw e
+            try {
+                val raw = Net.text(Net.get(u, mapOf("User-Agent" to UA)), "web", cancel, Net.web)
+                if (raw.trimStart().startsWith("<")) Docs.htmlToText(raw) else raw
+            } catch (e2: ApiError) {
+                if (e2.kind == Kind.CANCELLED) throw e2
+                ""
             }
+        }
     }
 }

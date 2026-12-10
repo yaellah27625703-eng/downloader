@@ -52,6 +52,13 @@ object Net {
         .retryOnConnectionFailure(true)
         .build()
 
+    /** For web pages and free search: a slow site gives up quickly instead of holding the answer for minutes. */
+    val web: OkHttpClient = client.newBuilder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(14, TimeUnit.SECONDS)
+        .build()
+
     /** For WebSockets (live calls). */
     val ws: OkHttpClient = client.newBuilder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -98,8 +105,8 @@ object Net {
     }
 
     /** GET/POST returning the body as text. */
-    fun text(req: Request, provider: String, cancel: Cancel? = null): String =
-        exec(req, provider, cancel).use { it.body?.string() ?: "" }
+    fun text(req: Request, provider: String, cancel: Cancel? = null, c: OkHttpClient = client): String =
+        exec(req, provider, cancel, c).use { it.body?.string() ?: "" }
 
     /** Streams a server-sent-events response: [onEvent] gets (eventName, data) for each event. */
     fun sse(req: Request, provider: String, cancel: Cancel, onEvent: (String, String) -> Unit) {
