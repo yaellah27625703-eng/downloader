@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">فواتير الفضيلة</string>
+    <string name="wa_access_desc">يضغط زر «إرسال» في واتساب فقط لإرسال الفاتورة التي أنشأها التطبيق لصديقك، ولا يقرأ أي شيء آخر.</string>
 </resources>

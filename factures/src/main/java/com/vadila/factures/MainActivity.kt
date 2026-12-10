@@ -583,6 +583,7 @@ class MainActivity : Activity() {
         val info = TextView(this).apply { textSize = 13f; setPadding(0, dp(6), 0, 0) }
         val find = Button(this).apply { text = "🔍 البحث عن الحاسوب تلقائياً"; isAllCaps = false }
         l.addView(find); l.addView(info)
+        l.addView(Button(this).apply { text = "🤖 الرد التلقائي على واتساب"; isAllCaps = false; setOnClickListener { AutoSetup.show(this@MainActivity) } })
         find.setOnClickListener {
             info.text = "جارٍ البحث في شبكة Wi-Fi…"
             Thread {
