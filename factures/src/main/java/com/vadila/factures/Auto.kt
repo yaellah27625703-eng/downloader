@@ -173,6 +173,30 @@ object Auto {
     }
 
     const val SERVER = "https://vadila-bot.pages.dev/app/inv"
+    const val SERVER_READ = "https://vadila-bot.pages.dev/app/read"
+
+    /** Reading only (fields for the form), by the Vadila server. Big photos are reduced first. */
+    fun serverRead(c: Context, src: Bitmap): JSONObject {
+        var b = src; val m = maxOf(b.width, b.height)
+        if (m > 2200) { val f = 2200f / m; b = Bitmap.createScaledBitmap(b, (b.width * f).toInt(), (b.height * f).toInt(), true) }
+        val jpg = java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        val h = (java.net.URL(SERVER_READ).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
+            setRequestProperty("content-type", "image/jpeg")
+            setRequestProperty("x-vadila-key", prefs(c).getString("vkey", "") ?: "")
+            setFixedLengthStreamingMode(jpg.size)
+        }
+        h.outputStream.use { it.write(jpg) }
+        val code = h.responseCode
+        val body = ((if (code in 200..299) h.inputStream else h.errorStream)?.use { it.readBytes() })?.let { String(it) } ?: ""
+        h.disconnect()
+        return when (code) {
+            200 -> JSONObject(body)
+            422 -> JSONObject(body).also { if (!it.has("od")) throw Exception("لم تُقرأ الوصفة، صوّرها بوضوح أكبر") }
+            403 -> throw Exception("رمز الربط مرفوض: افتح رابط الربط من جديد")
+            else -> throw Exception("خادم الفضيلة $code")
+        }
+    }
 
     /** Reading + invoice by the Vadila server (tested consensus of two models); the PDF comes back ready. */
     private fun viaServer(c: Context, u: Uri) {

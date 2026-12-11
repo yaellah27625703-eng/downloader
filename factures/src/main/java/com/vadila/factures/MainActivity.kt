@@ -440,7 +440,8 @@ class MainActivity : Activity() {
                 FileOutputStream(photoFile).use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
                 runOnUiThread { thumb.setImageBitmap(b); thumb.visibility = View.VISIBLE }
                 val t0 = System.currentTimeMillis()
-                val j = Ai.read(key, prefs.getString("model", "") ?: "", b) { m -> runOnUiThread { status.text = m } }
+                val j = if ((prefs.getString("vkey", "") ?: "").isNotBlank()) Auto.serverRead(this, b)
+                    else Ai.read(key, prefs.getString("model", "") ?: "", b) { m -> runOnUiThread { status.text = m } }
                 val r = Rx(); Ai.fill(r, j)
                 val sec = (System.currentTimeMillis() - t0) / 100 / 10.0
                 runOnUiThread { showForm(r); ok("✓ قُرئت الوصفة في $sec ث — راجع القيم ثم اختر الأمر") }
