@@ -156,6 +156,7 @@ object Auto {
             val h = sha(c, p.second)
             if (done(c).contains("h$h")) { mark(c, "m${p.first}"); replyText(c, "هذه الصورة عولجت من قبل، فلم أُنشئ فاتورة ثانية."); log(c, "↩️ صورة مكررة"); return@execute }
             mark(c, "m${p.first}", "h$h")
+            if ((prefs(c).getString("vkey", "") ?: "").isNotBlank()) { viaServer(c, p.second); return@execute }
             val key = prefs(c).getString("key", "") ?: ""
             val j = Ai.read(key, prefs(c).getString("model", "") ?: "", bitmap(c, p.second))
             val r = Rx(); Ai.fill(r, j)
@@ -168,6 +169,47 @@ object Auto {
         } catch (e: Exception) {
             log(c, "❌ ${e.message}")
             replyText(c, "تعذّر إنشاء الفاتورة الآن. أعد إرسال الصورة بعد قليل.")
+        }
+    }
+
+    const val SERVER = "https://vadila-bot.pages.dev/app/inv"
+
+    /** Reading + invoice by the Vadila server (tested consensus of two models); the PDF comes back ready. */
+    private fun viaServer(c: Context, u: Uri) {
+        val t0 = System.currentTimeMillis()
+        val b = bitmap(c, u)
+        val jpg = java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+        var code = 0; var body = ByteArray(0); var h: java.net.HttpURLConnection? = null
+        for (tryN in 0 until 2) {
+            try {
+                h = (java.net.URL(SERVER).openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 20000; readTimeout = 90000; doOutput = true
+                    setRequestProperty("content-type", "image/jpeg")
+                    setRequestProperty("x-vadila-key", prefs(c).getString("vkey", "") ?: "")
+                    setFixedLengthStreamingMode(jpg.size)
+                }
+                h.outputStream.use { it.write(jpg) }
+                code = h.responseCode
+                body = ((if (code in 200..299) h.inputStream else h.errorStream)?.use { it.readBytes() }) ?: ByteArray(0)
+                if (code in 200..499) break
+            } catch (e: Exception) { if (tryN == 1) throw e; Thread.sleep(3000) }
+        }
+        when (code) {
+            200 -> {
+                val name = (h?.getHeaderField("x-file") ?: "Facture_A5.pdf").replace(Regex("[^A-Za-z0-9_.-]"), "_")
+                val f = File(Files.dir(c), name); f.writeBytes(body)
+                val sum = java.net.URLDecoder.decode(h?.getHeaderField("x-summary") ?: "", "UTF-8")
+                replyText(c, (if (sum.isNotBlank()) sum + "\n" else "") + "الفاتورة في الرسالة التالية.")
+                log(c, "✅ ${f.name} (${(System.currentTimeMillis() - t0) / 1000.0} ث)")
+                main.post { sendPdf(c, f) }
+            }
+            422 -> {
+                val un = try { JSONObject(String(body)).optJSONArray("unclear")?.let { a -> (0 until a.length()).map { a.getString(it) } } } catch (e: Exception) { null } ?: emptyList()
+                replyText(c, "لم أتمكن من قراءة هذه القيم بوضوح، فلم أنشئ الفاتورة: " + un.joinToString("، ") { LABEL[it] ?: it } + ".\nأرسل صورة أوضح للوصفة.")
+                log(c, "❓ غير واضح: " + un.joinToString(","))
+            }
+            403 -> { log(c, "⛔ رمز الربط مرفوض: أعد ربط التطبيق"); replyText(c, "تعذّر إنشاء الفاتورة الآن. أعد إرسال الصورة بعد قليل.") }
+            else -> { log(c, "❌ الخادم $code"); replyText(c, "تعذّر إنشاء الفاتورة الآن. أعد إرسال الصورة بعد قليل.") }
         }
     }
 

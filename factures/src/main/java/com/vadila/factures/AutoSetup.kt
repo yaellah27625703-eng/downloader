@@ -45,9 +45,9 @@ object AutoSetup {
             val contacts = a.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
             val overlay = Settings.canDrawOverlays(a)
             val battery = a.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(a.packageName)
-            val key = (p.getString("key", "") ?: "").isNotBlank()
+            val key = (p.getString("key", "") ?: "").isNotBlank() || (p.getString("vkey", "") ?: "").isNotBlank()
             fun m(b: Boolean) = if (b) "✅" else "❌"
-            return "${m(key)} مفتاح القراءة (Gemini) في الإعدادات\n${m(listener)} قراءة الإشعارات\n${m(access)} زر الإرسال (إمكانية الوصول)\n${m(photos)} الصور\n${m(contacts)} جهات الاتصال\n${m(overlay)} الظهور فوق التطبيقات\n${m(battery)} العمل في الخلفية دون قيود البطارية"
+            return "${m(key)} القراءة (خادم الفضيلة أو مفتاح Gemini)\n${m(listener)} قراءة الإشعارات\n${m(access)} زر الإرسال (إمكانية الوصول)\n${m(photos)} الصور\n${m(contacts)} جهات الاتصال\n${m(overlay)} الظهور فوق التطبيقات\n${m(battery)} العمل في الخلفية دون قيود البطارية"
         }
         st.text = state(); l.addView(st)
         fun btn(t: String, f: () -> Unit) = l.addView(Button(a).apply { text = t; isAllCaps = false; setOnClickListener { f() } })

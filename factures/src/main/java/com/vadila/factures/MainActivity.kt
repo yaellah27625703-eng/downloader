@@ -376,6 +376,15 @@ class MainActivity : Activity() {
     }
 
     private fun handleShare(i: Intent?) {
+        val d = i?.data
+        if (i?.action == Intent.ACTION_VIEW && d?.scheme == "vadila" && d.host == "pair") {
+            val k = d.getQueryParameter("k") ?: ""
+            if (k.length >= 20) {
+                Auto.prefs(this).edit().putString("vkey", k).apply()
+                Toast.makeText(this, "✅ رُبط التطبيق بخادم الفضيلة", Toast.LENGTH_LONG).show()
+            }
+            i.data = null; return
+        }
         if (i?.action != Intent.ACTION_SEND) return
         @Suppress("DEPRECATION")
         val u = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
