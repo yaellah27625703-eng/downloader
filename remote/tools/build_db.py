@@ -77,6 +77,12 @@ def buttons(path):
     return out
 
 
+# TVs missing from Flipper-IRDB. Saivod CRT sets: standard RC5 address 0 (usual on Vestel / Beko chassis).
+EXTRA_TVS = {'Saivod': [['CRT (RC5)', [['Power', 'RC5:0:C'], ['Mute', 'RC5:0:D'], ['Vol up', 'RC5:0:10'], ['Vol dn', 'RC5:0:11'],
+    ['Ch next', 'RC5:0:20'], ['Ch prev', 'RC5:0:21'], ['Info', 'RC5:0:F'], ['Source', 'RC5:0:38']]
+    + [[str(d), 'RC5:0:%X' % d] for d in range(10)]]]}
+
+
 def main(root, out):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(os.path.join(out, 'b'))
@@ -110,6 +116,9 @@ def main(root, out):
                 if len(parts) > 3:
                     model = ' '.join(p.replace('_', ' ') for p in parts[2:-1] + [model]).strip()
                 cats.setdefault(parts[0], collections.OrderedDict()).setdefault(brand, []).append([model, b])
+
+    for brand, models in EXTRA_TVS.items():
+        cats.setdefault('TVs', collections.OrderedDict()).setdefault(brand, []).extend(models)
 
     state = {'id': 0}
     search = []
